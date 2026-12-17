@@ -1,3 +1,4 @@
+import {assistant} from './assistant.js'
 import * as db from './store.js'
 import {button,action,esc,toast,editor,reset,palette} from './ui.js'
 import * as plan from './planner.js'
@@ -56,7 +57,7 @@ function go(page){
 }
 const create=['Task','Event','Project','Note','Document','Course','Paper','Application'].map(t=>['New '+t.toLowerCase(),()=>edit(t)])
 function search(){
- palette([...create,...pages.map(p=>['Go to '+p,()=>go(p)]),...ctx.rows.filter(r=>r.type!=='Preferences').map(r=>[r.type+' · '+r.title,()=>edit(r.type,r),[r.notes,r.tags,r.doi,r.authors,r.category,r.date].join(' ')])])
+ palette([['Ask LifeOS',()=>assistant(ctx)],...create,...pages.map(p=>['Go to '+p,()=>go(p)]),...ctx.rows.filter(r=>r.type!=='Preferences').map(r=>[r.type+' · '+r.title,()=>edit(r.type,r),[r.notes,r.tags,r.doi,r.authors,r.category,r.date].join(' ')])])
 }
 function content(page){
  if(['Calendar','Tasks','Projects'].includes(page))return plan.render(ctx)
@@ -77,7 +78,7 @@ function refresh(){
  const nav=pages.map((p,i)=>([4,8,10].includes(i)?`<div class="overline">${i===4?'Areas':i===8?'Library':'Workspace'}</div>`:'')+action(icon(icons[p])+p,()=>go(p),'nav '+(page===p?'active':''))).join('')
  const title=page==='Overview'?'Today'+(settings.name?', '+esc(settings.name):''):page
  document.querySelector('#app').innerHTML=`<aside id="rail"><div class="brand row">${icon('M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M3 16Q15 18 16 3 M8 21Q9 9 21 8')}LifeOS</div>
- <nav>${nav}</nav><div class="grow"></div><small style="padding:20px 12px 0">${db.cloud?'Cloud workspace':'Local · This browser'}</small>${button(db.cloud?'Sign out':'Sign in',db.account,'nav')}<small></small></aside>
+ <nav>${nav}</nav><div class="grow"></div><small style="padding:20px 12px 0">${db.cloud?'Cloud workspace':'Local · This browser'}</small>${button('Ask LifeOS',()=>assistant(ctx),'nav')}</aside>
  <div class="scrim"></div><main><header id="bar" class="row">
  ${action(icon('M3 5h18 M3 12h18 M3 19h18'),toggle,'mobile plain','Menu')}
  ${action(icon('M10 3a7 7 0 1 0 .1 0 M15 15l6 6')+'<span class="desktop">Search workspace</span><kbd class="desktop">Ctrl K</kbd>',search,'plain muted','Search workspace')}
