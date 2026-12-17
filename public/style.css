@@ -33,3 +33,6 @@ label{display:block;font-size:13px}label>input:not([type=checkbox]),label>select
 @media(max-width:980px){.overview{grid-template-columns:1fr}}
 @media(max-width:800px){aside#rail{display:none}aside#rail.open{display:flex}.open+.scrim{display:block;position:fixed;inset:0;background:#0008;z-index:3}main{margin:0}.mobile{display:inline-flex}.desktop{display:none}#bar{height:55px;gap:7px}#canvas{padding:22px 4%}.grid{grid-template-columns:1fr}.panel{padding:15px}h1{font-size:24px}.ring{width:72px;height:72px}.ring b{width:62px;height:62px;font-size:16px}input,textarea,select{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.entry{width:min(440px,92vw);margin:10vh auto;padding:28px}
+.entry h1{color:var(--accent)}
+.entry p{color:var(--muted)}

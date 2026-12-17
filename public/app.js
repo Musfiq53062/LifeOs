@@ -1,3 +1,5 @@
+import {waiting,manage} from './access.js'
+let member, unlocked=false
 import {assistant} from './assistant.js'
 import * as db from './store.js'
 import {button,action,esc,toast,editor,reset,palette} from './ui.js'
@@ -78,7 +80,7 @@ function refresh(){
  const nav=pages.map((p,i)=>([4,8,10].includes(i)?`<div class="overline">${i===4?'Areas':i===8?'Library':'Workspace'}</div>`:'')+action(icon(icons[p])+p,()=>go(p),'nav '+(page===p?'active':''))).join('')
  const title=page==='Overview'?'Today'+(settings.name?', '+esc(settings.name):''):page
  document.querySelector('#app').innerHTML=`<aside id="rail"><div class="brand row">${icon('M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M3 16Q15 18 16 3 M8 21Q9 9 21 8')}LifeOS</div>
- <nav>${nav}</nav><div class="grow"></div><small style="padding:20px 12px 0">${db.cloud?'Cloud workspace':'Local · This browser'}</small>${button('Ask LifeOS',()=>assistant(ctx),'nav')}</aside>
+ <nav>${member?.is_admin?button('User access',manage,'nav accent'):''}${nav}</nav><div class="grow"></div><small style="padding:20px 12px 0">${db.cloud?'Cloud workspace':'Local · This browser'}</small>${button('Ask LifeOS',()=>assistant(ctx),'nav')}</aside>
  <div class="scrim"></div><main><header id="bar" class="row">
  ${action(icon('M3 5h18 M3 12h18 M3 19h18'),toggle,'mobile plain','Menu')}
  ${action(icon('M10 3a7 7 0 1 0 .1 0 M15 15l6 6')+'<span class="desktop">Search workspace</span><kbd class="desktop">Ctrl K</kbd>',search,'plain muted','Search workspace')}
@@ -88,12 +90,31 @@ function refresh(){
  document.querySelector('.scrim').onclick=toggle
 }
 document.addEventListener('keydown',e=>{
- if(document.querySelector('dialog[open]'))return
+ if(!unlocked||document.querySelector('dialog[open]'))return
  if(e.key==='Escape')document.querySelector('#rail')?.classList.remove('open')
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search()}
  if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==='n'&&!e.target.closest('input,textarea,select')){e.preventDefault();edit('Task')}
 })
-try{
+async function boot(){
+ if(!db.cloud)return db.account()
+ member=await db.membership()
+ if(!member?.verified||member.status!=='approved')return waiting(member)
  ctx.rows=(await db.list()).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))
  refresh()
-}catch(error){document.querySelector('#app').innerHTML='<p>Unable to open workspace. '+esc(error.message)+'</p>'+button('Retry',()=>location.reload())+(db.cloud?button('Sign out',db.account):'')}
+ unlocked=true
+ let checking=false
+ async function recheck(){
+   if(checking||document.hidden)return
+   checking=true
+   try{
+     const current=await db.membership()
+     if(!current?.verified||current.status!=='approved'||current.is_admin!==member.is_admin)location.reload()
+   }catch{location.reload()}
+   finally{checking=false}
+ }
+ setInterval(recheck,60000)
+ document.addEventListener('visibilitychange',recheck)
+}
+try{await boot()}catch(error){
+ document.querySelector('#app').innerHTML='<section class="entry panel stack"><p>Unable to open workspace. '+esc(error.message)+'</p>'+button('Retry',()=>location.reload())+(db.cloud?button('Sign out',db.account):'')+'</section>'
+}

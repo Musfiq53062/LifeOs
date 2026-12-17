@@ -5,3 +5,7 @@
 Twelve Node tests passed. A rolled-back SQL test verified owner writes, foreign read/update/delete isolation and denied anonymous reads. Chrome opened all thirteen sections and retained a completed local task and autosaved local note after refresh. Test data was confined to the testing browser profile.
 
 Next verify email delivery and sign-in with an authorized test inbox, check cross-device cloud persistence and document access, add account recovery and complete mobile and accessibility review. See FEATURE_REGISTRY.md for outstanding scope.
+
+## Access control update
+
+The approval gate supersedes the local entry flow. Supabase now tracks registrations in public.access_requests. Only a verified matching private.owner_email can become admin. The owner must register in the app. No credentials are seeded. The live project has one configured owner address and no registered accounts at rollout. Rolled-back SQL checks passed for admin activation, pending denial, self-approval prevention, approval, revocation and user isolation. Real inbox delivery and signed-in browser checks remain outstanding.

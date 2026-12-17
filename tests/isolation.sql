@@ -1,5 +1,6 @@
 begin;
 insert into auth.users(id) values ('f109d12f-4bc6-4252-97ac-5a6c6caef721'),('f109d12f-4bc6-4252-97ac-5a6c6caef722');
+update public.access_requests set verified=true,status='approved' where user_id in ('f109d12f-4bc6-4252-97ac-5a6c6caef721','f109d12f-4bc6-4252-97ac-5a6c6caef722');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f109d12f-4bc6-4252-97ac-5a6c6caef721',true);
 insert into public.items(id,kind,data) values('f109d12f-4bc6-4252-97ac-5a6c6caef725','Document','{"id":"f109d12f-4bc6-4252-97ac-5a6c6caef725","type":"Document","title":"Isolation test"}');

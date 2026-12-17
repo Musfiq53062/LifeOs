@@ -1,4 +1,3 @@
-import * as local from './local.js'
 const url='https://ibawjrogfthcicarfoau.supabase.co'
 // Public browser identifier. The database enforces ownership on every request.
 const apikey='sb_publishable_OKuzkw5r0nkc7PFdVDFb3g_ZmUX-5U1'
@@ -9,7 +8,7 @@ export const cloud=Boolean(session)
 
 function keep(value){
  session=value && {access_token:value.access_token,refresh_token:value.refresh_token,
-   expires:Date.now()+value.expires_in*1000,email:value.user.email}
+   expires:Date.now()+value.expires_in*1000,email:value.user.email,id:value.user.id}
  if(session)sessionStorage.setItem(key,JSON.stringify(session))
  else sessionStorage.removeItem(key)
 }
@@ -36,7 +35,7 @@ async function rest(query,method,data){
  return request('/rest/v1/items?'+query,method,data,await access())
 }
 export async function list(){
- if(!cloud)return local.list()
+ if(!cloud)throw Error('Sign in first.')
  const result=[]
  for(;;){
    const batch=await rest('select=id,data,revision&order=updated_at.desc,id&limit=100&offset='+result.length)
@@ -53,30 +52,30 @@ async function write(id,method,data){
  if(!rows.length)throw Error('This item changed elsewhere. Reload before editing.')
  versions.set(id,rows[0].revision)
 }
-export const put=row=>!cloud?local.put(row):versions.has(row.id)
+export const put=row=>versions.has(row.id)
  ?write(row.id,'PATCH',{data:row}):write(row.id,'POST',{data:row,id:row.id,kind:row.type})
-export const drop=id=>cloud?write(id,'DELETE'):local.drop(id)
+export const drop=id=>write(id,'DELETE')
 
 export async function account(){
  if(cloud){
-   if(!confirm('Sign out of '+session.email+' and return to this browser’s separate local workspace?'))return
+   if(!confirm('Sign out of '+session.email+' and close your workspace?'))return
    try{await request('/auth/v1/logout?scope=local','POST',undefined,session.access_token)}
    catch{alert('Could not revoke the remote session. Removing the session from this tab.')}
    keep(null)
    location.reload()
    return
  }
- const modal=document.querySelector('#modal')
- modal.innerHTML=`<form class="stack"><h2>Cloud workspace</h2>
- <p>Sign in to load your separate Supabase records. Local records stay on this device. This tab keeps your session until sign-out or tab closure.</p>
+ const modal=document.querySelector('#app')
+ modal.innerHTML=`<form class="entry panel stack"><h1>LifeOS</h1><h2>Sign in</h2>
+ <p>New here? Request access with your email and a password of at least 12 characters. Verify your email, then wait for admin approval.</p>
  <label>Email<input type="email" required name="email" autocomplete="username"></label>
  <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
- <div role="status"></div><div class="row"><button class="primary" value="login">Sign in</button><button value="register">Create account</button><button type="button">Cancel</button></div></form>`
+ <div role="status"></div><div class="row"><button class="primary" value="login">Sign in</button><button value="register">Request access</button></div></form>`
  const form=modal.querySelector('form')
- form.querySelector('[type=button]').onclick=()=>modal.close()
+
  form.onsubmit=async e=>{
   e.preventDefault()
-  const signup=e.submitter.value==='register'
+  const signup=e.submitter?.value==='register'
   const fields=Object.fromEntries(new FormData(form))
   const status=form.querySelector('[role=status]')
   status.textContent='Connecting…'
@@ -93,5 +92,20 @@ export async function account(){
   }catch(err){status.textContent=err.message}
   finally{form.querySelectorAll('button').forEach(b=>b.disabled=false)}
  }
- modal.showModal()
+
+}
+
+const columns='user_id,email,verified,is_admin,status,requested_at,decided_at'
+export async function membership(){
+ if(!session?.id)throw Error('Sign out and sign in again to refresh your account.')
+ const rows=await request('/rest/v1/access_requests?select='+columns+'&user_id=eq.'+encodeURIComponent(session.id),'GET',undefined,await access())
+ return rows[0]
+}
+export async function directory(){
+ return request('/rest/v1/access_requests?select='+columns+'&order=requested_at.desc','GET',undefined,await access())
+}
+export async function decide(row,status){
+ const filter='&user_id=eq.'+encodeURIComponent(row.user_id)+'&status=eq.'+encodeURIComponent(row.status)
+ const changed=await request('/rest/v1/access_requests?select=user_id,status'+filter,'PATCH',{status},await access())
+ if(changed.length!==1)throw Error('No update was made. Refresh the list and check your permissions.')
 }
