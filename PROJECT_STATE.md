@@ -9,3 +9,7 @@ Next verify email delivery and sign-in with an authorized test inbox, check cros
 ## Access control update
 
 The approval gate supersedes the local entry flow. Supabase now tracks registrations in public.access_requests. Only a verified matching private.owner_email can become admin. The owner must register in the app. No credentials are seeded. The live project has one configured owner address and no registered accounts at rollout. Rolled-back SQL checks passed for admin activation, pending denial, self-approval prevention, approval, revocation and user isolation. Real inbox delivery and signed-in browser checks remain outstanding.
+
+## 20 December 2026 · Relational workspace
+
+Applied 003 to the empty legacy workspace. The new schema has 23 public tables plus the workspace_feed and administrator-only users views. A search and status filter are available under Users. The UI displays a fixed password mask. Sixteen Node tests passed. Transactional SQL checks passed for approval, isolation, all 18 domain types, links, versions and administrator visibility. End-to-end browser authentication and file upload remain unverified.

@@ -7,3 +7,7 @@ Released the first workspace with local capture, optional Supabase persistence, 
 ## Access control
 
 Require verified admin approval before loading personal records. Add a request queue, denial and revocation. Preserve existing browser data without automatic upload.
+
+## 2026-12-20
+
+Split records into typed tables. Load document history on demand. Add a searchable admin directory with verification state and access decisions.
