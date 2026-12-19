@@ -115,3 +115,41 @@ export async function decide(row,status){
  const changed=await request('/rest/v1/access_requests?select=user_id,status'+filter,'PATCH',{status},await access())
  if(changed.length!==1)throw Error('No update was made. Refresh the list and check your permissions.')
 }
+
+// Passwords go directly to Supabase Auth and never through the workspace API.
+export function changePassword(){
+ const modal=document.querySelector('#modal')
+ modal.innerHTML=`<form class="stack"><h2>Change password</h2>
+ <label>New password<input name="next" type="password" autocomplete="new-password" minlength="12" required></label>
+ <label>Repeat password<input name="repeat" type="password" autocomplete="new-password" minlength="12" required></label>
+ <p role="status">Use at least 12 characters.</p>
+ <div class="row"><button class="primary">Update password</button><button type="button">Cancel</button></div></form>`
+ const form=modal.querySelector('form')
+ const status=form.querySelector('[role=status]')
+ const submit=form.querySelector('.primary')
+ const cancel=form.querySelector('[type=button]')
+ cancel.onclick=()=>modal.close()
+ modal.addEventListener('close',()=>form.reset(),{once:true})
+ form.onsubmit=async event=>{
+   event.preventDefault()
+   const password=form.elements.next.value
+   if(password!==form.elements.repeat.value){
+     status.textContent='Passwords do not match.'
+     return
+   }
+   submit.disabled=true
+   status.textContent='Updating…'
+   try{
+     await request('/auth/v1/user','PUT',{password},await access())
+     form.reset()
+     form.querySelectorAll('label').forEach(label=>label.hidden=true)
+     submit.hidden=true
+     cancel.textContent='Close'
+     status.textContent='Password updated.'
+   }catch(error){
+     status.textContent=error.message
+     submit.disabled=false
+   }
+ }
+ modal.showModal()
+}

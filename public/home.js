@@ -1,4 +1,4 @@
-import {cloud,fileHistory} from './store.js'
+import {cloud,fileHistory,changePassword} from './store.js'
 import {agenda,conflicts,toggleTask} from './planner.js'
 import {academicSummary} from './study.js'
 import {money,summarize} from './finance.js'
@@ -70,7 +70,7 @@ export function preferences(ctx){
    {key:'timezone',label:'Time zone',type:'select',options:['UTC',...Intl.supportedValuesOf('timeZone')]}
   ],{noNotes:true,noDelete:true,titleLabel:'Display name',submit:r=>update({...r,name:r.title})})
  }
- return `<div class="grid"><div class="stack"><section class="panel stack"><h2>Preferences</h2><p>${esc(s.name)} · ${s.theme} · ${s.currency} · ${esc(s.timezone)}</p><p class="muted">Changing time zone keeps scheduled wall times unchanged.</p>${button('Edit preferences',profile)}</section>
+ return `<div class="grid"><div class="stack"><section class="panel stack"><h2>Preferences</h2><p>${esc(s.name)} · ${s.theme} · ${s.currency} · ${esc(s.timezone)}</p><p class="muted">Changing time zone keeps scheduled wall times unchanged.</p>${button('Edit preferences',profile)}${button('Change password',changePassword)}</section>
  <section class="panel stack"><h2>Workspace data</h2><p>${cloud?'Records and document versions are stored in your Supabase account. Reload to see changes from other devices.':'Records and files are stored only in this browser profile. Anyone using this profile can access them. Clearing site data removes everything.'}</p><p class="muted">The export includes file contents and is unencrypted. Keep it private.</p>${button('Export JSON',download)}</section></div>
  <section class="panel"><h2>Overview widgets</h2>${[...order,...widgets.filter(k=>!order.includes(k))].map((k,i)=>`<div class="item"><span class="grow">${k}</span>${i>0&&i<order.length?button('Move up',()=>{const next=[...order];next.splice(i,1);next.splice(i-1,0,k);return update({widgets:next})},'plain'):''}${button(order.includes(k)?'Hide':'Show',()=>update({widgets:order.includes(k)?order.filter(x=>x!==k):[...order,k]}),'link')}</div>`).join('')}</section></div>`
 }
