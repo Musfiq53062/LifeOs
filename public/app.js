@@ -117,7 +117,9 @@ async function boot(){
    try{
      const current=await db.membership()
      if(!current?.verified||current.status!=='approved'||current.is_admin!==member.is_admin)location.reload()
-   }catch{location.reload()}
+   }catch{
+     toast('Unable to verify access right now. Retrying automatically; server permissions still apply.')
+   }
    finally{checking=false}
  }
  setInterval(recheck,60000)
