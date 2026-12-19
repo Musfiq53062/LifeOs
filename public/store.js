@@ -3,7 +3,14 @@ const url='https://ibawjrogfthcicarfoau.supabase.co'
 // Public browser identifier. The database enforces ownership on every request.
 const apikey='sb_publishable_OKuzkw5r0nkc7PFdVDFb3g_ZmUX-5U1'
 const key='lifeos.session'
-let session=JSON.parse(sessionStorage.getItem(key)||'null')
+let session=null
+try{
+ const saved=JSON.parse(sessionStorage.getItem(key)||'null')
+ if(saved && typeof saved.access_token==='string' && typeof saved.refresh_token==='string' && typeof saved.id==='string' && typeof saved.email==='string' && Number.isFinite(saved.expires))session=saved
+ else if(saved!==null)sessionStorage.removeItem(key)
+}catch{
+ sessionStorage.removeItem(key)
+}
 const versions=new Map()
 export const cloud=Boolean(session)
 
@@ -19,7 +26,11 @@ async function request(path,method='GET',data,token){
  if(path.startsWith('/rest')&&method!=='GET')headers.Prefer='return=representation'
  const res=await fetch(url+path,{method,headers,body:JSON.stringify(data)})
  const body=await res.text()
- const result=body?JSON.parse(body):null
+ let result=null
+ if(body){
+   try{result=JSON.parse(body)}
+   catch{throw Error('Unexpected server response. Please try again.')}
+ }
  if(!res.ok)throw Error(result?.msg||result?.error_description||result?.message||'Request failed. Check your connection.')
  return result
 }
