@@ -121,7 +121,7 @@ export function editKnowledge(ctx, type, row={}) {
         if (!note) {
           const file = fields.upload.files[0]
           if (!file && !versions.length) throw Error('Choose a document to upload.')
-          record.versions = file ? [await readVersion(file,today), ...versions] : versions
+          if (file) record.attachment = await readVersion(file,today)
         }
         current = await ctx.save(record)
         dirty = revision !== snapshot
@@ -195,7 +195,7 @@ export function render(ctx) {
     <div class="panel" data-library-list>
     ${entries.map(r=>{
       const linked = rows.filter(t=>references(r,t.id)||references(t,r.id))
-      const meta = [r.folder,r.tags,r.date,r.versions?.[0]?.name].filter(Boolean).join(' · ')
+      const meta = [r.folder,r.tags,r.date,r.filename].filter(Boolean).join(' · ')
       return `<section data-entry style="padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere">
         ${button(r.title,()=>editKnowledge(ctx,type,r))}
         <small class="muted">${esc(meta)}</small>

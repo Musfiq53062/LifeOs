@@ -36,3 +36,10 @@ label{display:block;font-size:13px}label>input:not([type=checkbox]),label>select
 .entry{width:min(440px,92vw);margin:10vh auto;padding:28px}
 .entry h1{color:var(--accent)}
 .entry p{color:var(--muted)}
+dialog.directory{width:min(960px,96vw)}
+.account-table{overflow:auto;max-height:55vh}
+.account-table table{width:100%;border-collapse:collapse;text-align:left}
+.account-table th,.account-table td{border-bottom:1px solid var(--line);padding:12px 9px;white-space:nowrap}
+.account-table th{background:var(--panel);position:sticky;top:0;font-size:12px;color:var(--muted)}
+.account-table td:first-child{white-space:normal;min-width:175px}
+.account-table .row{flex-wrap:nowrap}

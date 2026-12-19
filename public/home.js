@@ -1,4 +1,4 @@
-import {cloud} from './store.js'
+import {cloud,fileHistory} from './store.js'
 import {agenda,conflicts,toggleTask} from './planner.js'
 import {academicSummary} from './study.js'
 import {money,summarize} from './finance.js'
@@ -54,9 +54,11 @@ export function preferences(ctx){
  const {settings:s,button,save,esc}=ctx
  const order=s.widgets||widgets
  const update=patch=>save({...s,type:'Preferences',title:'Preferences',...patch})
- function download(){
+ async function download(){
+  const records=[]
+  for(const row of ctx.rows)records.push(row.type==='Document'?{...row,versions:await fileHistory(row.id)}:row)
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(ctx.rows,null,2)],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'}))
   a.download='lifeos-'+ctx.today+'.json'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),2000)

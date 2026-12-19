@@ -1,3 +1,4 @@
+import {encode,decode} from './records.js'
 const url='https://ibawjrogfthcicarfoau.supabase.co'
 // Public browser identifier. The database enforces ownership on every request.
 const apikey='sb_publishable_OKuzkw5r0nkc7PFdVDFb3g_ZmUX-5U1'
@@ -31,30 +32,35 @@ async function access(){
  }
  return session.access_token
 }
-async function rest(query,method,data){
- return request('/rest/v1/items?'+query,method,data,await access())
-}
-export async function list(){
- if(!cloud)throw Error('Sign in first.')
+async function readPages(resource,query,limit=100){
  const result=[]
  for(;;){
-   const batch=await rest('select=id,data,revision&order=updated_at.desc,id&limit=100&offset='+result.length)
-   for(const row of batch){
-     versions.set(row.id,row.revision)
-     result.push(row.data)
-   }
-   if(batch.length<100)return result
+   const path='/rest/v1/'+resource+'?'+query+'&limit='+limit+'&offset='+result.length
+   const batch=await request(path,'GET',undefined,await access())
+   result.push(...batch)
+   if(batch.length<limit)return result
  }
 }
-async function write(id,method,data){
- const filter=method==='POST'?'':'&id=eq.'+encodeURIComponent(id)+'&revision=eq.'+versions.get(id)
- const rows=await rest('select=id,revision'+filter,method,data)
- if(!rows.length)throw Error('This item changed elsewhere. Reload before editing.')
- versions.set(id,rows[0].revision)
+export async function list(){
+ const rows=await readPages('workspace_feed','select=*&order=id.asc')
+ return rows.map(r=>{
+   versions.set(r.id,r.revision)
+   return decode(r)
+ })
 }
-export const put=row=>versions.has(row.id)
- ?write(row.id,'PATCH',{data:row}):write(row.id,'POST',{data:row,id:row.id,kind:row.type})
-export const drop=id=>write(id,'DELETE')
+export async function fileHistory(id){
+ const rows=await readPages('document_versions','select=name,date:uploaded_on,size,data:content&document_id=eq.'+encodeURIComponent(id)+'&order=version_no.desc',5)
+ if(!rows.length)throw Error('Document unavailable. Check access and reload.')
+ return rows
+}
+async function persist(payload){
+ const revision=await request('/rest/v1/rpc/save_workspace_record','POST',{payload},await access())
+ if(!Number.isInteger(revision))throw Error('Missing record revision. Reload before retrying.')
+ if(revision===0)versions.delete(payload.id)
+ else versions.set(payload.id,revision)
+}
+export const put=row=>persist(encode(row,versions.get(row.id)))
+export const drop=row=>persist({id:row.id,type:row.type,revision:versions.get(row.id),action:'delete'})
 
 export async function account(){
  if(cloud){
@@ -102,7 +108,7 @@ export async function membership(){
  return rows[0]
 }
 export async function directory(){
- return request('/rest/v1/access_requests?select='+columns+'&order=requested_at.desc','GET',undefined,await access())
+ return readPages('users','select='+columns+'&order=requested_at.desc,user_id.asc')
 }
 export async function decide(row,status){
  const filter='&user_id=eq.'+encodeURIComponent(row.user_id)+'&status=eq.'+encodeURIComponent(row.status)
