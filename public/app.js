@@ -29,11 +29,11 @@ function icon(d){
 }
 const pages=Object.keys(icons)
 const defaults={name:'',timezone:'Asia/Dhaka',currency:'BDT',theme:'Dark'}
-const ctx={page:'Overview',rows:[],edit,save,remove,go,toast,esc,button,action,refresh,form:(...args)=>editor(ctx,...args)}
+const ctx={page:'Overview',rows:[],edit,save,remove,go,toast,esc,button,action,refresh,loadVersion:db.fileVersion,form:(...args)=>editor(ctx,...args)}
 function edit(type,row={}){
  if(['Task','Event','Project'].includes(type))return plan.editPlan(ctx,type,row)
  if(type==='Document'&&row.id){
-   return db.fileHistory(row.id).then(versions=>library.editKnowledge(ctx,type,{...row,versions})).catch(e=>toast(e.message))
+   return db.fileVersionIndex(row.id).then(versions=>library.editKnowledge(ctx,type,{...row,versions})).catch(e=>toast(e.message))
  }
  if(['Document','Note'].includes(type))return library.editKnowledge(ctx,type,row)
  if(study.studyPages[type])return study.editStudy(ctx,type,row)
@@ -104,6 +104,7 @@ document.addEventListener('keydown',e=>{
  if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==='n'&&!e.target.closest('input,textarea,select')){e.preventDefault();edit('Task')}
 })
 async function boot(){
+ if(await db.handleAuthRedirect())return
  if(!db.cloud)return db.account()
  member=await db.membership()
  if(!member?.verified||member.status!=='approved')return waiting(member)
@@ -128,3 +129,4 @@ async function boot(){
 try{await boot()}catch(error){
  document.querySelector('#app').innerHTML='<section class="entry panel stack"><p>Unable to open workspace. '+esc(error.message)+'</p>'+button('Retry',()=>location.reload())+(db.cloud?button('Sign out',db.account):'')+'</section>'
 }
+

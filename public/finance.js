@@ -51,9 +51,9 @@ export function summarize(rows, month, currency = 'BDT') {
 
 export function duplicate(rows, candidate) {
   return rows.some(row => row.type === 'Transaction' && !row.voidedAt &&
-    ['currency','account','destination','date','kind','title','amount'].every(
+    ['currency','account','destination','date','kind','title'].every(
       key => normalize(row[key]) === normalize(candidate[key])
-    ))
+    ) && minor(row.amount,row.currency)===minor(candidate.amount,candidate.currency))
 }
 
 let month, selected, filterAccount
@@ -193,3 +193,4 @@ export function render(ctx) {
       </section>` : ''}
   </div>`
 }
+

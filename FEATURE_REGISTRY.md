@@ -9,7 +9,8 @@
 | Research | Paper metadata, single-entry BibTeX, datasets and experiments | Round-trip test. Manual DOI verification |
 | Career | Application status, interviews, follow-ups and profile items | Interview draft test. No CV generation |
 | Finance | Accounts, transfers, budgets, goals, reports, manual recurring entries | Arithmetic and duplicate tests. No server-side audit enforcement |
-| Notes and documents | Markdown subset, autosave, links, versions, text and image preview | Local note reload verified. Office and PDF require download. Cloud upload flow unverified |
+| Notes and documents | Markdown subset, autosave, links, versions, text and image preview | Local note reload verified. Per-version lazy loading and direct document navigation tested. Office and PDF require download. Cloud upload flow unverified |
 | Analytics and notifications | Record-based totals and in-app deadlines | Navigation smoke test. No push or scheduled delivery |
-| Cloud | Auth client, database migration, ownership policies and revisions | SQL isolation passed. Email, registration, session refresh and recovery require further work |
+| Cloud | Auth client, password recovery UI, database migration, ownership policies and revisions | SQL isolation passed. Recovery parsing and API contract tests added. Live email, registration, session refresh and recovery remain unverified |
 | Assistant | Keyword selection, optional on-device inference, source review and task drafts | Retrieval test only. No vector search, external providers or verified generation |
+

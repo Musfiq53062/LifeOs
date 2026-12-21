@@ -20,6 +20,7 @@ test('clock values, zero grades and money survive conversion',()=>{
  assert.equal(encode({type:'Course',points:0}).fields.points,0)
  const amount='9999999999999999.99'
  assert.equal(decode({record_type:'Transaction',fields:{amount}}).amount,amount)
+ assert.equal(decode({record_type:'Transaction',fields:{amount:'10.2000'}}).amount,'10.2')
 })
 test('attachments travel only on upload and links stay separate',()=>{
  const payload=encode({type:'Document',versions:[{data:'old'}],attachment:{data:'new'},linkedIds:['target']})
@@ -33,3 +34,4 @@ test('nullable database values stay absent from forms',()=>{
  assert.equal(r.points,undefined)
  assert.equal(r.credits,3)
 })
+

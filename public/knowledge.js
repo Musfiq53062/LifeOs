@@ -19,13 +19,14 @@ async function readVersion(file, date) {
   return {name:file.name, date, size:file.size, data}
 }
 
-function validVersion({name, data}) {
+export function validVersion({name, data}) {
+  if(typeof name!=='string'||typeof data!=='string')return false
   const ext = name.split('.').pop().toLowerCase()
   return Object.hasOwn(formats, ext) && data.startsWith('data:'+formats[ext]+';base64,') &&
     /^data:[a-z0-9.+/-]+;base64,[a-z0-9+/]+=*$/i.test(data)
 }
 
-function preview(version, esc) {
+export function preview(version, esc) {
   const {name, data} = version
   const ext = name.split('.').pop().toLowerCase()
   if (!validVersion(version))
@@ -33,7 +34,9 @@ function preview(version, esc) {
   if (formats[ext].startsWith('image/'))
     return `<img style="max-width:100%;max-height:22rem" src="${esc(data)}" alt="${esc(name)}">`
   if (ext === 'txt' || ext === 'md') {
-    const text = new TextDecoder().decode(Uint8Array.from(atob(data.split(',')[1]), c=>c.charCodeAt(0)))
+    let text
+    try{text=new TextDecoder().decode(Uint8Array.from(atob(data.split(',')[1]), c=>c.charCodeAt(0)))}
+    catch{return 'Preview unavailable'}
     return `<pre style="white-space:pre-wrap;max-height:22rem;overflow:auto">${esc(text)}</pre>`
   }
   return 'Download to view this file.'
@@ -76,10 +79,9 @@ export function editKnowledge(ctx, type, row={}) {
     ${note ? '' : `<label>${versions.length ? 'Upload next version' : 'File'} · 1 MiB maximum
       <input name="upload" type="file" accept="${Object.keys(formats).map(x=>'.'+x).join(',')}" ${versions.length?'':'required'}></label>
       <small class="muted">PDF, DOCX, XLSX, PPTX, TXT, MD, JPG, PNG, GIF or WebP</small>
-      ${versions.map((v,i)=>`<details>
-        <summary>v${versions.length-i} · ${esc(v.name)} · ${esc(v.date)} · ${Math.ceil(v.size/1024)} KiB</summary>
-        <div class="stack">${preview(v,esc)}
-        <a download="${esc(v.name)}" href="${esc(validVersion(v) ? v.data : '')}">Download version ${versions.length-i}</a></div>
+      ${versions.map(v=>`<details data-version="${esc(v.version)}">
+        <summary>v${esc(v.version)} · ${esc(v.name)} · ${esc(v.date)} · ${Math.ceil(v.size/1024)} KiB</summary>
+        <div class="stack" data-version-body aria-live="polite"></div>
       </details>`).join('')}`}
     <label>${note?'Markdown':'Notes'}<textarea name="notes" style="min-height:${note?190:80}px">${esc(row.notes||'')}</textarea></label>
     ${note?'<details><summary>Preview</summary><article style="line-height:1.65"></article></details>':''}
@@ -98,6 +100,29 @@ export function editKnowledge(ctx, type, row={}) {
   const form = modal.querySelector('form')
   const fields = form.elements
   const status = modal.querySelector('[role=status]')
+  // History initially contains metadata only. Load one file body when requested.
+  for(const details of modal.querySelectorAll('[data-version]')){
+    const body=details.querySelector('[data-version-body]')
+    let loading=false,loaded=false
+    async function load(){
+      if(loaded||loading||!details.open)return
+      loading=true
+      body.textContent='Loading version…'
+      try{
+        const version=await ctx.loadVersion(row.id,Number(details.dataset.version))
+        if(!validVersion(version))throw Error('This file has an unsupported format.')
+        body.innerHTML=preview(version,esc)+
+          `<a download="${esc(version.name)}" href="${esc(version.data)}">Download version ${esc(version.version)}</a>`
+        loaded=true
+      }catch(error){
+        body.textContent=error.message+' '
+        const retry=document.createElement('button')
+        retry.type='button';retry.textContent='Retry'
+        retry.onclick=load;body.append(retry)
+      }finally{loading=false}
+    }
+    details.addEventListener('toggle',load)
+  }
   let current = row
   let dirty = !row.id
   let revision = 0, timer, writing
@@ -197,7 +222,7 @@ export function render(ctx) {
       const linked = rows.filter(t=>references(r,t.id)||references(t,r.id))
       const meta = [r.folder,r.tags,r.date,r.filename].filter(Boolean).join(' · ')
       return `<section data-entry style="padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere">
-        ${button(r.title,()=>editKnowledge(ctx,type,r))}
+        ${button(r.title,()=>ctx.edit(type,r))}
         <small class="muted">${esc(meta)}</small>
         <p>${esc((r.notes||'').slice(0,140))}</p>
         <span hidden>${esc(r.notes||'')}</span>
@@ -216,3 +241,4 @@ if (typeof document !== 'undefined') document.addEventListener('input', e=>{
     element.hidden = !element.textContent.toLowerCase().includes(query)
   list.querySelector('.empty').hidden = Boolean(list.querySelector('[data-entry]:not([hidden])'))
 })
+

@@ -27,6 +27,7 @@ export function decode(entry) {
   for(const [key,value] of Object.entries(fields)) {
     if(value==null) continue
     if(key===dateColumn[type])row.date=value
+    else if(key==='amount'&&typeof value==='string')row.amount=value.includes('.')?value.replace(/0+$/,'').replace(/\.$/,''):value
     else if(key==='start_time'||key==='end_time')row[key==='start_time'?'time':'end']=value.slice(0,5)
     else row[key.replace(/_([a-z])/g,(_,c)=>c.toUpperCase())]=value
   }
@@ -35,3 +36,4 @@ export function decode(entry) {
   if(type==='Task')row.completions=entry.completions||[]
   return row
 }
+

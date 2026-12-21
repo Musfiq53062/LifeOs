@@ -11,3 +11,10 @@ Require verified admin approval before loading personal records. Add a request q
 ## 2026-12-20
 
 Split records into typed tables. Load document history on demand. Add a searchable admin directory with verification state and access decisions.
+
+
+## Next release · Password recovery and document reliability
+
+Added recovery email requests and a separate password reset screen. Recovery URL credentials are removed immediately and are not persisted. A recovered account must sign in and satisfy existing approval requirements. Live inbox delivery and browser workflow are still unverified.
+
+Fixed direct document-list navigation to the shared editor and added metadata-only history with on-demand per-version previews and downloads. Canonical amount comparisons detect duplicates independently of equivalent decimal formatting.

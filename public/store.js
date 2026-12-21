@@ -1,4 +1,5 @@
 import {encode,decode} from './records.js'
+import {readAuthRedirect,passwordError,recoveryClient} from './recovery.js'
 const url='https://ibawjrogfthcicarfoau.supabase.co'
 // Public browser identifier. The database enforces ownership on every request.
 const apikey='sb_publishable_OKuzkw5r0nkc7PFdVDFb3g_ZmUX-5U1'
@@ -59,6 +60,19 @@ export async function list(){
    return decode(r)
  })
 }
+export async function fileVersionIndex(id){
+ const rows=await readPages('document_versions','select=version:version_no,name,date:uploaded_on,size&document_id=eq.'+encodeURIComponent(id)+'&order=version_no.desc')
+ if(!rows.length)throw Error('Document unavailable. Check access and reload.')
+ return rows
+}
+export async function fileVersion(id,version){
+ if(!Number.isInteger(version)||version<1)throw Error('Invalid file version.')
+ const path='/rest/v1/document_versions?select=version:version_no,name,date:uploaded_on,size,data:content&document_id=eq.'+
+  encodeURIComponent(id)+'&version_no=eq.'+version+'&limit=1'
+ const rows=await request(path,'GET',undefined,await access())
+ if(rows.length!==1)throw Error('Version unavailable. Check access and reload.')
+ return rows[0]
+}
 export async function fileHistory(id){
  const rows=await readPages('document_versions','select=name,date:uploaded_on,size,data:content&document_id=eq.'+encodeURIComponent(id)+'&order=version_no.desc',5)
  if(!rows.length)throw Error('Document unavailable. Check access and reload.')
@@ -87,8 +101,9 @@ export async function account(){
  <p>New here? Request access with your email and a password of at least 12 characters. Verify your email, then wait for admin approval.</p>
  <label>Email<input type="email" required name="email" autocomplete="username"></label>
  <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
- <div role="status"></div><div class="row"><button class="primary" value="login">Sign in</button><button value="register">Request access</button></div></form>`
+ <div role="status"></div><div class="row"><button class="primary" value="login">Sign in</button><button value="register">Request access</button><button type="button" data-reset>Forgot password?</button></div></form>`
  const form=modal.querySelector('form')
+ form.querySelector('[data-reset]').onclick=()=>requestReset(form.elements.email.value)
 
  form.onsubmit=async e=>{
   e.preventDefault()
@@ -110,6 +125,87 @@ export async function account(){
   finally{form.querySelectorAll('button').forEach(b=>b.disabled=false)}
  }
 
+}
+
+function requestReset(email=''){
+ const app=document.querySelector('#app')
+ app.innerHTML=`<form class="entry panel stack"><h1>LifeOS</h1><h2>Reset your password</h2>
+ <p>Enter the email you registered with. We'll send a recovery link if the account exists.</p>
+ <label>Email<input type="email" required name="email" autocomplete="username"></label>
+ <div role="status"></div><div class="row"><button class="primary">Send recovery link</button><button type="button">Back to sign in</button></div></form>`
+ const form=app.querySelector('form')
+ form.elements.email.value=email
+ form.querySelector('[type=button]').onclick=()=>account()
+ form.onsubmit=async event=>{
+  event.preventDefault()
+  const status=form.querySelector('[role=status]'),submit=form.querySelector('.primary')
+  submit.disabled=true
+  status.textContent='Sending…'
+  try{
+   await recoveryClient(request,location.origin).send(form.elements.email.value.trim())
+   status.textContent='If an account exists, check your inbox for a recovery link.'
+  }catch{
+   // Do not disclose whether a given email belongs to an account.
+   status.textContent='Unable to send the request right now. Please try again later.'
+  }finally{submit.disabled=false}
+ }
+}
+
+export async function handleAuthRedirect(){
+ const redirect=readAuthRedirect(location.hash)
+ if(!redirect)return false
+ // Remove credentials before rendering or awaiting any network requests.
+ history.replaceState(null,'',location.pathname+location.search)
+ if(redirect.kind==='confirmation')return false
+ // A recovery email may belong to a different account than the previous
+ // workspace. Do not load the previous workspace or persist recovery tokens.
+ keep(null)
+ const app=document.querySelector('#app')
+ const client=recoveryClient(request,location.origin)
+ function failed(){
+  app.innerHTML='<section class="entry panel stack"><h1>LifeOS</h1><h2>Recovery link unavailable</h2><p>This link may be expired or invalid. Request another link from the sign-in screen.</p><button>Back to sign in</button></section>'
+  app.querySelector('button').onclick=()=>location.reload()
+ }
+ if(redirect.kind!=='recovery'){failed();return true}
+ let user
+ try{user=await client.identity(redirect.token)}
+ catch{failed();return true}
+ if(typeof user?.email!=='string'||!user.email){failed();return true}
+ app.innerHTML=`<form class="entry panel stack"><h1>LifeOS</h1><h2>Choose a new password</h2>
+ <p data-email></p>
+ <label>New password<input required minlength="12" autocomplete="new-password" name="next" type="password"></label>
+ <label>Repeat password<input required minlength="12" autocomplete="new-password" name="repeat" type="password"></label>
+ <div role="status"></div><div class="row"><button class="primary">Update password</button><button type="button">Cancel</button></div></form>`
+ const form=app.querySelector('form')
+ form.querySelector('[data-email]').textContent='Resetting password for '+user.email
+ const status=form.querySelector('[role=status]'),submit=form.querySelector('.primary'),cancel=form.querySelector('[type=button]')
+ cancel.onclick=async()=>{
+  cancel.disabled=true;submit.disabled=true
+  try{await client.revoke(redirect.token)}catch{}
+  location.reload()
+ }
+ form.onsubmit=async event=>{
+  event.preventDefault()
+  const password=form.elements.next.value
+  const error=passwordError(password,form.elements.repeat.value)
+  if(error){status.textContent=error;return}
+  submit.disabled=true;cancel.disabled=true
+  status.textContent='Updating…'
+  try{
+   await client.update(redirect.token,password)
+  }catch(error){
+   status.textContent=error.message
+   submit.disabled=false;cancel.disabled=false
+   return
+  }
+  form.reset()
+  let revoked=true
+  try{await client.revoke(redirect.token)}catch{revoked=false}
+  app.innerHTML='<section class="entry panel stack"><h1>LifeOS</h1><h2>Password updated</h2><p></p><button class="primary">Sign in</button></section>'
+  app.querySelector('p').textContent=revoked?'Sign in with your new password to continue.':'Password updated. The recovery session could not be revoked remotely; sign in with your new password.'
+  app.querySelector('button').onclick=()=>location.reload()
+ }
+ return true
 }
 
 const columns='user_id,email,verified,is_admin,status,requested_at,decided_at'
@@ -144,8 +240,9 @@ export function changePassword(){
  form.onsubmit=async event=>{
    event.preventDefault()
    const password=form.elements.next.value
-   if(password!==form.elements.repeat.value){
-     status.textContent='Passwords do not match.'
+   const error=passwordError(password,form.elements.repeat.value)
+   if(error){
+     status.textContent=error
      return
    }
    submit.disabled=true
@@ -164,3 +261,4 @@ export function changePassword(){
  }
  modal.showModal()
 }
+

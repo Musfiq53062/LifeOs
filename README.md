@@ -6,9 +6,11 @@ LifeOS is a personal workspace in early testing. After approval, press N to capt
 
 ## Storage and privacy
 
+Use **Forgot password?** on the sign-in screen to request a reset link. Follow the link and set a new password, then sign in again. Recovery does not grant workspace access; admin approval still applies.
+
 Select Request access, confirm your email and sign in. The designated owner gets admin rights after verification. Everyone else waits for approval. Administrators open Users in the sidebar to approve verified requests, deny them or revoke existing access. Revocation blocks future database requests without deleting records. The open page rechecks on visibility changes and once per minute. Older browser-only data remains in IndexedDB and is no longer shown or uploaded.
 
-Settings exports an unencrypted JSON snapshot including file versions. Keep it private. There is no restore screen yet. Removing an item is permanent. Unlink references before removing their targets. Transactions can be voided in the UI. Documents allow 1 MiB per version, loaded separately from workspace metadata. Avoid sensitive materials during early testing.
+Settings exports an unencrypted JSON snapshot including file versions. Keep it private. There is no restore screen yet. Removing an item is permanent. Unlink references before removing their targets. Transactions can be voided in the UI. Documents allow 1 MiB per version. Open a document to see its version metadata, then expand one version to load its file and download it. Avoid sensitive materials during early testing.
 
 Ask LifeOS ranks records locally and lets you choose up to six for an on-device browser model. Without an installed compatible model it displays the selected sources. Check any generated suggestion before saving a draft.
 
@@ -26,3 +28,4 @@ For a fresh isolated Supabase environment apply database/001_workspace.sql follo
 See the [database map](docs/database.md) for tables, API contracts, upgrade restrictions and SQL tests.
 
 Deploy the repository root to Vercel as a static project with public as output. The current release used a direct source upload. Validate /, sign-in, a saved task after reload, document access and sign-out before promoting future releases. Use only release versions compatible with the installed database schema. Pre-003 clients cannot use the new schema.
+

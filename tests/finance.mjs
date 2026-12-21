@@ -38,6 +38,7 @@ test('form blocks duplicate submissions and self transfers', async () => {
     button:(label,fn)=>{actions.set(label,fn);return label}})
   actions.get('+ Expense')()
   assert.match(formOptions.validate({...base,title:' lunch ',amount:'010.2'}),/already exists/)
+  assert.equal(duplicate([{...base,amount:'10.2'}],base),true)
   assert.equal(duplicate([{...base,voidedAt:'2026-12-18'}],base),false)
   actions.get('Transfer')()
   const transfer = {...base,kind:'Transfer',destination:'A',amount:'3.1'}
@@ -47,3 +48,4 @@ test('form blocks duplicate submissions and self transfers', async () => {
   await formOptions.submit(transfer)
   assert.equal(saved.amount,'3.10')
 })
+
