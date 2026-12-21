@@ -3,13 +3,23 @@ import {agenda,conflicts,toggleTask} from './planner.js'
 import {academicSummary} from './study.js'
 import {money,summarize} from './finance.js'
 
+const closedDeadlineStatuses={
+ Task:['Done'], Project:['Completed'], Assessment:['Submitted','Graded'],
+ Paper:['Submitted','Accepted','Published','Rejected'],
+ Application:['Applied','Interview','Offer','Accepted','Rejected','Withdrawn']
+}
+export function openDeadline(row){
+ return Boolean(row.date && Object.hasOwn(closedDeadlineStatuses,row.type) &&
+   !closedDeadlineStatuses[row.type].includes(row.status))
+}
+
 const widgets=['Tasks','Calendar','Projects','Finance','Deadlines','Academics','Research']
 export function overview(ctx){
  const {page,rows,today,button,edit,esc,go,settings}=ctx
  const of=type=>rows.filter(r=>r.type===type)
  const tasks=of('Task'), done=tasks.filter(t=>t.status==='Done')
  const events=agenda(rows,today), overlaps=conflicts(events)
- const dated=rows.filter(r=>['Task','Project','Assessment','Paper','Application'].includes(r.type)&&r.date&&!['Done','Completed','Published','Rejected','Accepted','Withdrawn'].includes(r.status)).sort((a,b)=>a.date.localeCompare(b.date))
+ const dated=rows.filter(openDeadline).sort((a,b)=>a.date.localeCompare(b.date))
  const queue=dated.filter(r=>r.type==='Task'&&r.date<=today)
  const upcoming=dated.filter(r=>!queue.includes(r))
  const todayTasks=tasks.filter(t=>t.date===today)
