@@ -33,3 +33,24 @@ test('recovery uses a dedicated bearer token instead of a prior signed-in sessio
   ['/auth/v1/logout?scope=local','POST',undefined,'recovery-token']
  ])
 })
+
+import {emailVerification,authMessage} from '../public/recovery.js'
+const origin='https://project.example.test'
+const hash='a'.repeat(64)
+const link=origin+'/auth/v1/verify?token='+hash+'&type=recovery&redirect_to=http://localhost:3000'
+test('verify only the original signup or reset code and ignore the redirect destination',()=>{
+ for(const type of ['recovery','signup']){
+  assert.deepEqual(emailVerification(link.replace('recovery',type),origin),{type,token_hash:hash})
+ }
+})
+test('reject lookalikes, ambiguous links, fragments and unrelated operations',()=>{
+ for(const raw of [link.replace(origin,origin+'.bad.test'),link.replace('https','http'),link+'#access_token=sample',link+'&type=signup',link+'&token=other',link.replace('recovery','invite'),link.replace(hash,''),'invalid',link.replace('verify','user')]){
+  assert.equal(emailVerification(raw,origin),null)
+ }
+})
+test('authentication errors distinguish recovery, throttling and verification',()=>{
+ assert.match(authMessage('invalid_credentials',400),/Forgot password/)
+ assert.match(authMessage('email_not_confirmed',400),/Confirm/)
+ assert.match(authMessage('',429),/Wait/)
+ assert.match(authMessage('unexpected_failure',500),/service/)
+})

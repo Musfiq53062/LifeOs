@@ -1,5 +1,5 @@
 import {encode,decode} from './records.js'
-import {readAuthRedirect,passwordError,recoveryClient} from './recovery.js'
+import {authMessage,emailVerification,readAuthRedirect,passwordError,recoveryClient} from './recovery.js'
 const url='https://ibawjrogfthcicarfoau.supabase.co'
 // Public browser identifier. The database enforces ownership on every request.
 const apikey='sb_publishable_OKuzkw5r0nkc7PFdVDFb3g_ZmUX-5U1'
@@ -10,7 +10,7 @@ try{
  if(saved && typeof saved.access_token==='string' && typeof saved.refresh_token==='string' && typeof saved.id==='string' && typeof saved.email==='string' && Number.isFinite(saved.expires))session=saved
  else if(saved!==null)sessionStorage.removeItem(key)
 }catch{
- sessionStorage.removeItem(key)
+ session=null
 }
 const versions=new Map()
 export const cloud=Boolean(session)
@@ -32,7 +32,7 @@ async function request(path,method='GET',data,token){
    try{result=JSON.parse(body)}
    catch{throw Error('Unexpected server response. Please try again.')}
  }
- if(!res.ok)throw Error(result?.msg||result?.error_description||result?.message||'Request failed. Check your connection.')
+ if(!res.ok)throw Error((path.startsWith('/auth/')&&authMessage(result?.error_code,res.status))||result?.msg||result?.error_description||result?.message||'Request failed. Check your connection.')
  return result
 }
 let refreshing
@@ -92,7 +92,7 @@ async function persist(payload){
 export const put=row=>persist(encode(row,versions.get(row.id)))
 export const drop=row=>persist({id:row.id,type:row.type,revision:versions.get(row.id),action:'delete'})
 
-export async function account(mode="login"){
+export async function account(mode="login",email=""){
  if(cloud){
    if(!confirm('Sign out of '+session.email+' and close your workspace?'))return
    try{await request('/auth/v1/logout?scope=local','POST',undefined,session.access_token)}
@@ -108,17 +108,35 @@ export async function account(mode="login"){
  <label>Email<input type="email" required name="email" autocomplete="username"></label>
  <label>Password<input type="password" name="password" required autocomplete="${registering?'new-password':'current-password'}" ${registering?'minlength="12"':''}></label>
  ${registering?'<small>Use at least 12 characters.</small>':''}
+ <label class="row"><input type="checkbox" data-show>Show password</label>
  <div role="status"></div><button class="primary" type="submit">${registering?'Request access':'Sign in'}</button>
  <button type="button" data-mode>${registering?'Back to sign in':'Create account'}</button>
- ${registering?'':'<button type="button" data-reset>Forgot password?</button>'}</form>`
+ ${registering?'':'<button type="button" data-reset>Forgot password?</button>'}
+ <button type="button" data-confirm>Resend confirmation</button>
+ <button type="button" data-link>Use an email link</button></form>`
  const form=modal.querySelector('form')
- form.querySelector('[data-mode]').onclick=()=>account(registering?'login':'register')
+ form.elements.email.value=email
+ form.querySelector('[data-show]').onchange=e=>form.elements.password.type=e.target.checked?'text':'password'
+ form.querySelector('[data-mode]').onclick=()=>account(registering?'login':'register',form.elements.email.value)
+ form.querySelector('[data-link]').onclick=()=>verifyEmailLink(form.elements.email.value)
+ form.querySelector('[data-confirm]').onclick=async event=>{
+  const input=form.elements.email
+  if(!input.reportValidity())return
+  const button=event.currentTarget,status=form.querySelector('[role=status]')
+  button.disabled=true
+  status.textContent='Requesting confirmation…'
+  try{
+   await request('/auth/v1/resend?redirect_to='+encodeURIComponent(location.origin),'POST',{type:'signup',email:input.value.trim()})
+   status.textContent='If verification is pending, check your latest email. Already verified? Sign in or reset your password.'
+  }catch(err){status.textContent=err.message}
+  finally{button.disabled=false}
+ }
  if(!registering)form.querySelector('[data-reset]').onclick=()=>requestReset(form.elements.email.value)
 
  form.onsubmit=async e=>{
   e.preventDefault()
   const signup=registering
-  const fields=Object.fromEntries(new FormData(form))
+  const fields={email:form.elements.email.value.trim(),password:form.elements.password.value}
   const status=form.querySelector('[role=status]')
   status.textContent='Connecting…'
   form.querySelectorAll('button').forEach(b=>b.disabled=true)
@@ -126,7 +144,8 @@ export async function account(mode="login"){
    if(signup&&fields.password.length<12)throw Error('Use at least 12 characters for a new password.')
    const data=await request('/auth/v1/'+(signup?'signup?redirect_to='+encodeURIComponent(location.origin):'token?grant_type=password'),'POST',fields)
    if(!data.access_token){
-    status.textContent='Check your inbox for a confirmation link, then return here to sign in.'
+    form.elements.password.value=''
+    status.textContent='Check your inbox for a confirmation link. Registering again does not change an existing password. Use Back to sign in, then Forgot password? if needed.'
     return
    }
    keep(data)
@@ -142,10 +161,11 @@ function requestReset(email=''){
  app.innerHTML=`<form class="entry panel stack"><h1>LifeOS</h1><h2>Reset your password</h2>
  <p>Enter the email you registered with. We'll send a recovery link if the account exists.</p>
  <label>Email<input type="email" required name="email" autocomplete="username"></label>
- <div role="status"></div><div class="row"><button class="primary">Send recovery link</button><button type="button">Back to sign in</button></div></form>`
+ <div role="status"></div><div class="row"><button class="primary">Send recovery link</button><button type="button">Back to sign in</button></div><button type="button" data-link>Use an email link</button></form>`
  const form=app.querySelector('form')
  form.elements.email.value=email
- form.querySelector('[type=button]').onclick=()=>account()
+ form.querySelector('[type=button]').onclick=()=>account('login',form.elements.email.value)
+ form.querySelector('[data-link]').onclick=()=>verifyEmailLink(form.elements.email.value)
  form.onsubmit=async event=>{
   event.preventDefault()
   const status=form.querySelector('[role=status]'),submit=form.querySelector('.primary')
@@ -153,10 +173,9 @@ function requestReset(email=''){
   status.textContent='Sending…'
   try{
    await recoveryClient(request,location.origin).send(form.elements.email.value.trim())
-   status.textContent='If an account exists, check your inbox for a recovery link.'
-  }catch{
-   // Do not disclose whether a given email belongs to an account.
-   status.textContent='Unable to send the request right now. Please try again later.'
+   status.textContent='If an account exists, check your inbox. If links open localhost, copy the newest unopened link and select Use an email link here.'
+  }catch(err){
+   status.textContent=err.message.startsWith('Too many')?err.message:'Unable to send the recovery email. Please try again later.'
   }finally{submit.disabled=false}
  }
 }
@@ -166,7 +185,15 @@ export async function handleAuthRedirect(){
  if(!redirect)return false
  // Remove credentials before rendering or awaiting any network requests.
  history.replaceState(null,'',location.pathname+location.search)
- if(redirect.kind==='confirmation')return false
+ if(redirect.kind==='confirmation'){
+  if(cloud)return false
+  await account()
+  document.querySelector('#app [role=status]').textContent='Confirmation link opened. Sign in with your LifeOS password.'
+  return true
+ }
+ return recoveryScreen(redirect)
+}
+async function recoveryScreen(redirect){
  // A recovery email may belong to a different account than the previous
  // workspace. Do not load the previous workspace or persist recovery tokens.
  keep(null)
@@ -272,3 +299,38 @@ export function changePassword(){
  modal.showModal()
 }
 
+
+function verifyEmailLink(email){
+ const app=document.querySelector('#app')
+ app.innerHTML=`<form class="entry panel stack" autocomplete="off">
+ <h1>LifeOS</h1><h2>Use an email link</h2>
+ <p>Copy the link address from the newest unopened LifeOS confirmation or reset email. Only use an email you requested. Never share the link.</p>
+ <label>Your email<input name="email" type="email" required autocomplete="email"></label>
+ <label>Unopened email link<input name="link" type="password" autocomplete="off" required></label>
+ <div role="status"></div><button class="primary" type="submit">Verify link</button>
+ <button type="button">Back to sign in</button></form>`
+ const form=app.querySelector('form'),status=form.querySelector('[role=status]')
+ form.elements.email.value=email
+ form.querySelector('[type=button]').onclick=()=>account('login',form.elements.email.value)
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const payload=emailVerification(form.elements.link.value,url)
+  form.elements.link.value=''
+  if(!payload){status.textContent='Use the original LifeOS link from your email. A browser address or an opened link will not work.';return}
+  const address=form.elements.email.value.trim().toLowerCase()
+  form.querySelectorAll('button,input').forEach(el=>el.disabled=true)
+  status.textContent='Verifying…'
+  try{
+   const data=await request('/auth/v1/verify','POST',payload)
+   if(!data?.access_token||!data.user?.email||data.user.email.toLowerCase()!==address){
+    if(data?.access_token)await recoveryClient(request,location.origin).revoke(data.access_token).catch(()=>{})
+    throw Error('Email mismatch. Request a new link for your address.')
+   }
+   if(payload.type==='recovery')return await recoveryScreen({kind:'recovery',token:data.access_token})
+   await recoveryClient(request,location.origin).revoke(data.access_token).catch(()=>{})
+   await account('login',address)
+   app.querySelector('[role=status]').textContent='Email verified. Sign in to continue.'
+  }catch(err){status.textContent=err.message}
+  finally{form.querySelectorAll('button,input').forEach(el=>el.disabled=false)}
+ }
+}
