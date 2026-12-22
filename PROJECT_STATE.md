@@ -13,3 +13,7 @@ The approval gate supersedes the local entry flow. Supabase now tracks registrat
 ## 20 December 2026 · Relational workspace
 
 Applied 003 to the empty legacy workspace. The new schema has 23 public tables plus the workspace_feed and administrator-only users views. A search and status filter are available under Users. The UI displays a fixed password mask. Sixteen Node tests passed. Transactional SQL checks passed for approval, isolation, all 18 domain types, links, versions and administrator visibility. End-to-end browser authentication and file upload remain unverified.
+
+## 22 December 2026 · Supabase-only privacy
+
+The live database retains its existing schema and records. Source control excludes database SQL and local persistence modules. Legacy browser data is not automatically deleted or imported. Database migration history is maintained privately in Supabase.

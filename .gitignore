@@ -1,0 +1,14 @@
+# Private database material — never track
+/database/
+/supabase/
+*.sql
+*.dump
+*.backup
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+lifeos-*.json
+/exports/
+/backups/
