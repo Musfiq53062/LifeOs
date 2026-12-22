@@ -108,9 +108,16 @@ async function boot(){
  if(!db.cloud)return db.account()
  member=await db.membership()
  if(!member?.verified||member.status!=='approved')return waiting(member)
+ let imported=0,importFailed=false
+ if(member.is_admin){
+   try{imported=await db.importOwnerRecords()}
+   catch{importFailed=true}
+ }
  ctx.rows=(await db.list()).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))
  refresh()
  unlocked=true
+ if(imported)toast('Imported '+imported+' private records.')
+ if(importFailed)document.querySelector('main').insertAdjacentHTML('afterbegin','<p role="alert">Could not import your starter records. Reload to retry.</p>')
  let checking=false
  async function recheck(){
    if(checking||document.hidden)return

@@ -25,7 +25,7 @@ async function request(path,method='GET',data,token){
  const headers={apikey,'Content-Type':'application/json'}
  if(token)headers.Authorization='Bearer '+token
  if(path.startsWith('/rest')&&method!=='GET')headers.Prefer='return=representation'
- const res=await fetch(url+path,{method,headers,body:JSON.stringify(data)})
+ const res=await fetch(url+path,{method,headers,cache:"no-store",body:JSON.stringify(data)})
  const body=await res.text()
  let result=null
  if(body){
@@ -52,6 +52,11 @@ async function readPages(resource,query,limit=100){
    result.push(...batch)
    if(batch.length<limit)return result
  }
+}
+export async function importOwnerRecords(){
+ const count=await request('/rest/v1/rpc/import_owner_records','POST',{},await access())
+ if(!Number.isInteger(count)||count<0)throw Error('Unable to confirm import.')
+ return count
 }
 export async function list(){
  const rows=await readPages('workspace_feed','select=*&order=id.asc')
@@ -87,7 +92,7 @@ async function persist(payload){
 export const put=row=>persist(encode(row,versions.get(row.id)))
 export const drop=row=>persist({id:row.id,type:row.type,revision:versions.get(row.id),action:'delete'})
 
-export async function account(){
+export async function account(mode="login"){
  if(cloud){
    if(!confirm('Sign out of '+session.email+' and close your workspace?'))return
    try{await request('/auth/v1/logout?scope=local','POST',undefined,session.access_token)}
@@ -96,18 +101,23 @@ export async function account(){
    location.reload()
    return
  }
+ const registering=mode==="register"
  const modal=document.querySelector('#app')
- modal.innerHTML=`<form class="entry panel stack"><h1>LifeOS</h1><h2>Sign in</h2>
- <p>New here? Request access with your email and a password of at least 12 characters. Verify your email, then wait for admin approval.</p>
+ modal.innerHTML=`<form class="entry panel stack"><h1>LifeOS</h1><h2>${registering?'Create account':'Sign in'}</h2>
+ <p>${registering?'Verify your email to request access. The designated owner receives admin access automatically.':'Sign in to open your private workspace.'}</p>
  <label>Email<input type="email" required name="email" autocomplete="username"></label>
- <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
- <div role="status"></div><div class="row"><button class="primary" value="login">Sign in</button><button value="register">Request access</button><button type="button" data-reset>Forgot password?</button></div></form>`
+ <label>Password<input type="password" name="password" required autocomplete="${registering?'new-password':'current-password'}" ${registering?'minlength="12"':''}></label>
+ ${registering?'<small>Use at least 12 characters.</small>':''}
+ <div role="status"></div><button class="primary" type="submit">${registering?'Request access':'Sign in'}</button>
+ <button type="button" data-mode>${registering?'Back to sign in':'Create account'}</button>
+ ${registering?'':'<button type="button" data-reset>Forgot password?</button>'}</form>`
  const form=modal.querySelector('form')
- form.querySelector('[data-reset]').onclick=()=>requestReset(form.elements.email.value)
+ form.querySelector('[data-mode]').onclick=()=>account(registering?'login':'register')
+ if(!registering)form.querySelector('[data-reset]').onclick=()=>requestReset(form.elements.email.value)
 
  form.onsubmit=async e=>{
   e.preventDefault()
-  const signup=e.submitter?.value==='register'
+  const signup=registering
   const fields=Object.fromEntries(new FormData(form))
   const status=form.querySelector('[role=status]')
   status.textContent='Connecting…'
