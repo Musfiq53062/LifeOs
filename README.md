@@ -1,31 +1,40 @@
 # LifeOs
 
-[Open LifeOS](https://lifeos-musfiq53062.vercel.app) · [Design notes](docs/design.md) · [Feature coverage](FEATURE_REGISTRY.md) · [Known issues](BUGS.md)
+[Open LifeOS](https://lifeos-musfiq53062.vercel.app) · [Design notes](docs/design.md) · [Feature coverage](FEATURE_REGISTRY.md) · [Verification and limits](BUGS.md)
 
-LifeOS is a personal workspace in early testing. After approval, press N to capture a task or Ctrl/Cmd + K to find records and commands. Settings controls the workspace name, appearance, calendar time zone, currency and dashboard widgets. Defaults are Asia/Dhaka and BDT.
+LifeOS brings daily planning, research, academic records, career documents and finances into a private web workspace. It works in desktop and mobile browsers.
 
-## Storage and privacy
+## First sign-in
 
-Use **Forgot password?** on the sign-in screen to request a reset link. Follow the link and set a new password, then sign in again. Recovery does not grant workspace access; admin approval still applies.
+1. Select **Create account**, enter your email and a unique password of at least 12 characters, then select **Request access**. A Supabase dashboard account and a LifeOS login are separate.
+2. Open the latest verification email. Check the address on the confirmation screen before continuing. If you started with an email-only account, choose **Set a password** or use an email link.
+3. The verified owner receives admin access and imports the initial records once. Other users must wait for the owner to approve them. The owner manages requests under **Users**. Access changes do not delete records.
 
-Select Request access, confirm your email and sign in. The designated owner gets admin rights after verification. Everyone else waits for approval. Administrators open Users in the sidebar to approve verified requests, deny them or revoke existing access. Revocation blocks future database requests without deleting records. The open page rechecks on visibility changes and once per minute. The application stores new workspace records only in Supabase. Legacy browser-only data from older releases is not read or uploaded.
+If a confirmation link fails, request another from **Email confirmation help**. Only paste an unopened link into the trusted LifeOS site. Use **Forgot password?** to reset your password. Neither approval nor verification can be skipped.
 
-Settings exports an unencrypted JSON snapshot including file versions. Keep it private. There is no restore screen yet. Removing an item is permanent. Unlink references before removing their targets. Transactions can be voided in the UI. Documents allow 1 MiB per version. Open a document to see its version metadata, then expand one version to load its file and download it. Avoid sensitive materials during early testing.
+## Working in LifeOS
 
-Ask LifeOS ranks records locally and lets you choose up to six for an on-device browser model. Without an installed compatible model it displays the selected sources. Check any generated suggestion before saving a draft.
+Use **N** to capture a task and **Ctrl/Cmd + K** to search records or commands. In Settings you can reorder widgets, choose a theme, configure reminders and change the workspace time zone or currency. A subscription requires review before each monthly posting. Voids retain the original entry.
 
-## Development and deployment
+Changes sync when the workspace becomes visible and once a minute. Edits in progress defer refresh. If another session changed a record, refresh and review the latest version before resubmitting.
 
-Use Node 24 for checks. Serve the public directory over localhost. No package installation is required.
+Ask LifeOS uses selected records. Compatible browsers can generate on-device suggestions. Other browsers provide a local summary. Review all suggestions and drafts before saving.
+
+## Privacy and backups
+
+Supabase stores workspace records and file versions. No database files or live records belong in this repository. Only a public client identifier and project URL are used in the client. Session credentials are scoped to the project and tab. See [access controls](docs/database.md).
+
+A document version can be up to 5 MiB. Download Office and PDF files to open them. Settings exports an **unencrypted** JSON backup with document content. Keep it private. Restore accepts trusted backups up to 24 MiB and 1,000 changes including versions and link updates. It adds missing records, preserves existing ones and assigns new audit timestamps. Exported data beyond those limits requires a separately reviewed restore. Permanent deletion cannot be undone in the interface.
+
+## Development
+
+Use Node 24 or newer. No production build step is needed.
 
 ```sh
 node --test tests/*.mjs
-python3 -m http.server 8080 --directory public
+python -m http.server 8080 --directory public
 ```
 
-The production database schema, migrations, and credentials are maintained only in the private Supabase project. Do not commit SQL dumps, migration files, owner details, or real records. Use a separate private Supabase environment for database tests. Configure Auth redirect URLs and use only a publishable key in the browser.
+For isolated browser tests install Playwright for Python and its Chromium runtime. Run `python tests/browser.py` from the repository root. Optionally set `CHROMIUM` to an installed Chromium binary. Browser requests are intercepted and use synthetic test inputs. No real login or email is required.
 
-See the [backend privacy policy](docs/database.md) for access rules.
-
-Deploy the repository root to Vercel as a static project with public as output. The current release used a direct source upload. Validate /, sign-in, a saved task after reload, document access and sign-out before promoting future releases. Use only release versions compatible with the installed database schema. Pre-003 clients cannot use the new schema.
-
+Deploy the repository root to Vercel with `public` as output. Keep the browser project URL, publishable key, production redirect, Supabase Site URL and connect-src policy aligned. Use a private test project for schema work. Confirm the production domain, anonymous denial, email delivery and approved workspace before onboarding members.

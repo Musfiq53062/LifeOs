@@ -1,8 +1,13 @@
-# Open issues
+# Verification and remaining limits
 
-- High · Register from a fresh browser. The email redirect and delivery configuration remain unverified. A confirmation link may redirect to the default site URL. Password recovery is implemented in the client; verify the Auth allowlist, email delivery and the full reset flow in an isolated test inbox before wider use.
-- High · Post comparable ledger entries in concurrent sessions. Database uniqueness now covers matching active transactions and subscription months. Verify concurrent browser submissions.
-- Medium · Document history now fetches metadata first, then individual versions. Signed-in browser verification and private object storage for larger files remain outstanding.
-- Medium · Change a linked record in another tab and reopen an old view. Reload to see fresh data. Cloud revisions reject stale writes. Local mode has no conflict protection.
-- Medium · Push to main. The initial Vercel Git build failed with git_info_fail. Use direct deployment until repository integration is verified.
+## Live acceptance checks
 
+- In a new browser, verify a real inbox, approve a member and open the workspace. Check sign-out, password recovery and refresh after token expiry. Automated browser tests use simulated identities. Configure a production SMTP provider in Supabase before inviting people outside the project team if the default sender is active.
+- Submit the same transaction in two authenticated sessions. Active entries and monthly subscriptions have database uniqueness checks. The automated suite covers equivalent decimal values. Live concurrent posting and multi-device file upload still require verified user sessions.
+- Verify deployment after future Git pushes. A direct Vercel release is available when the Git integration fails.
+
+## Product limits
+
+- Calendar files are snapshots. Browser alerts require an open workspace and supported notification permissions.
+- File versions are private and limited to 5 MiB. Download PDF and Office files for native viewing. A restore supports 24 MiB and 1,000 changes per request. Never rely on an untested export as your only backup.
+- On-device model capabilities depend on the browser. Local summaries are available without a model. External provider integrations and background jobs are disabled.

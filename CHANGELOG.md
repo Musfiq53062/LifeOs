@@ -18,3 +18,9 @@ Split records into typed tables. Load document history on demand. Add a searchab
 Added recovery email requests and a separate password reset screen. Recovery URL credentials are removed immediately and are not persisted. A recovered account must sign in and satisfy existing approval requirements. Live inbox delivery and browser workflow are still unverified.
 
 Fixed direct document-list navigation to the shared editor and added metadata-only history with on-demand per-version previews and downloads. Canonical amount comparisons detect duplicates independently of equivalent decimal formatting.
+
+## 2026-12-27
+
+Connected the replacement Supabase workspace. Updated the production redirect, sign-up, email link verification, password setup and session isolation. Redesigned account entry and the daily dashboard for desktop and mobile.
+
+Added bulk task edits, synchronization across tabs, reminder settings, a weekly review, private backup restore, 5 MiB file versions, calendar export, scholarship targets, printable CV drafts and local summaries. Added isolated browser checks and regression tests.
