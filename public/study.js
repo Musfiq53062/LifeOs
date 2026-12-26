@@ -1,3 +1,4 @@
+import {scholarshipPanel,resumeDialog,printText} from './portfolio.js'
 const groups = {
   Academics: ['Course', 'Assessment'],
   Research: ['Paper', 'Experiment', 'Dataset'],
@@ -205,6 +206,7 @@ function record(ctx, row, byId) {
       <strong>${esc(row.title)}</strong>
       <div class="muted">${esc(details.filter(filled).join(' · '))}</div>
     </div>
+    ${row.kind==='CV version'&&row.notes?button('Print CV',()=>printText(row.notes)):''}
     ${row.status ? '<span class="pill">' + esc(row.status) + '</span>' : ''}
     <div class="row" style="flex-wrap:wrap">${actions.join('')}</div>
   </div>`
@@ -225,6 +227,7 @@ export function render(ctx) {
   const papers = all.filter(r => r.type === 'Paper')
   const actions = types.map((type, i) => button('+ Add ' + labels[type],
     () => { selected[page] = ''; editStudy(ctx, type) }, i ? '' : 'primary'))
+  if(page==='Career')actions.push(button('Build a CV',()=>resumeDialog(ctx)))
   if (page === 'Research') {
     actions.push(button('Import BibTeX', () => importBib(ctx)))
     if (papers.length) actions.push(button('Export references', () => exportBib(papers)))
@@ -242,7 +245,7 @@ export function render(ctx) {
     .sort((a, b) => (a.date || '~').localeCompare(b.date || '~') || a.title.localeCompare(b.title))
     .map(r => record(ctx, r, byId)).join('')
   const [heading, hint] = introductions[page]
-  const header = page === 'Academics' ? academicHeader(all.filter(r => r.type === 'Course')) : ''
+  const header = page === 'Academics' ? academicHeader(all.filter(r => r.type === 'Course'))+scholarshipPanel(ctx,academicSummary(all.filter(r=>r.type==='Course'))) : ''
   const empty = all.length ? 'No records in this view.' : '<h3>' + heading + '</h3><p>' + hint + '</p>'
   return `<div class="stack">
     <div class="row" style="flex-wrap:wrap">${actions.join('')}</div>

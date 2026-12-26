@@ -23,14 +23,17 @@ export const button=(label,fn,css)=>action(esc(label),fn,css)
 document.addEventListener('click',async e=>{
   const target=e.target.closest('[data-act]')
   if(!target)return
+  if(target.disabled)return
+  target.disabled=true
   try{await actions.get(Number(target.dataset.act))?.(e)}
-  catch(error){alert(error.message)}
+  catch(error){toast(error.message)}
+  finally{target.disabled=false}
 })
 
 function field(f,row){
   const value=row[f.key]??f.value??''
   const props=['min','max','step','placeholder'].filter(k=>f[k]!=null).map(k=>k+'="'+esc(f[k])+'"').join(' ')
-  const attr='name="'+esc(f.key)+'" '+props+(f.required?' required':'')
+  const attr=(f.key==='title'?'maxlength="500" ':'')+'name="'+esc(f.key)+'" '+props+(f.required?' required':'')
   let control='<input type="'+esc(f.type||'text')+'" '+attr+' value="'+esc(value)+'">'
   if(f.type==='textarea')control='<textarea '+attr+'>'+esc(value)+'</textarea>'
   if(f.type==='select')control='<select '+attr+'>'+f.options.map(o=>{
@@ -54,6 +57,7 @@ export function editor(ctx,type,row,fields,options={}){
     const data={...row,...Object.fromEntries(new FormData(form)),type}
     data.title=data.title.trim()
     const submit=form.querySelector('[type=submit]')
+    if(submit.disabled)return
     submit.disabled=true
     try{
       const error=!data.title?'Enter a title.':options.validate?.(data)
@@ -69,7 +73,7 @@ export function editor(ctx,type,row,fields,options={}){
 }
 
 export function palette(entries){
-  modal.innerHTML='<div class="stack"><input aria-label="Search" placeholder="Search records and actions…" autofocus><section></section></div>'
+  modal.innerHTML='<div class="stack"><div class="spread"><h2>Find or create</h2>'+button('Close',()=>modal.close(),'plain')+'</div><input aria-label="Search" placeholder="Search records and actions…" autofocus><section></section></div>'
   const input=modal.querySelector('input'), results=modal.querySelector('section')
   input.oninput=()=>{
     const matches=entries.filter(([name,,keywords])=>(name+' '+(keywords||'')).toLowerCase().includes(input.value.toLowerCase())).slice(0,40)

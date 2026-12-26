@@ -1,5 +1,41 @@
 import {waiting,manage} from './access.js'
-let member, unlocked=false
+let member, unlocked=false,updates, rechecking=false,refreshDue=false
+const editable=()=>!document.querySelector('dialog[open], #canvas input:focus, #canvas textarea:focus, #canvas select:focus')&&!db.busy()
+const broadcast=kind=>updates?.postMessage({kind})
+const syncState=(label,warning=false)=>{
+ const element=document.getElementById('sync-state')
+ if(element){element.textContent=label;element.classList.toggle('danger',warning)}
+}
+async function recheck(force=false){
+ if(!unlocked||rechecking||document.hidden)return
+ rechecking=true
+ try{
+  const current=await db.membership()
+  if(!current?.verified||current.status!=='approved'||current.is_admin!==member.is_admin){
+    unlocked=false
+    document.body.replaceChildren()
+    location.reload()
+    return
+  }
+  if(force||refreshDue||await db.changed()){
+    if(!editable()){refreshDue=true;syncState('Updates pending');return}
+    const rows=await db.list(editable)
+    if(!rows){refreshDue=true;return}
+    refreshDue=false
+    ctx.rows=rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))
+    refresh()
+  }else if(ctx.today!==new Date().toLocaleDateString('sv-SE',{timeZone:ctx.settings.timezone}))refresh()
+  syncState('Up to date')
+  if(editable())await Promise.resolve().then(()=>dailyAlert(ctx,ctx.rows.filter(openDeadline))).catch(()=>{})
+ }catch{syncState('Sync paused · Retry',true)}
+ finally{rechecking=false}
+}
+async function saveMany(rows){
+ await db.updateMany(rows)
+ broadcast('changed')
+ refreshDue=true
+ await recheck(true)
+}
 import {assistant} from './assistant.js'
 import * as db from './store.js'
 import {button,action,esc,toast,editor,reset,palette} from './ui.js'
@@ -7,7 +43,8 @@ import * as plan from './planner.js'
 import * as study from './study.js'
 import * as library from './knowledge.js'
 import * as finance from './finance.js'
-import {overview,preferences} from './home.js'
+import {overview,preferences,openDeadline} from './home.js'
+import {dailyAlert} from './routines.js'
 
 const icons={
  Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -29,7 +66,7 @@ function icon(d){
 }
 const pages=Object.keys(icons)
 const defaults={name:'',timezone:'Asia/Dhaka',currency:'BDT',theme:'Dark'}
-const ctx={page:'Overview',rows:[],edit,save,remove,go,toast,esc,button,action,refresh,loadVersion:db.fileVersion,form:(...args)=>editor(ctx,...args)}
+const ctx={page:'Overview',rows:[],edit,save,saveMany,remove,go,toast,esc,button,action,refresh,loadVersion:db.fileVersion,form:(...args)=>editor(ctx,...args)}
 function edit(type,row={}){
  if(['Task','Event','Project'].includes(type))return plan.editPlan(ctx,type,row)
  if(type==='Document'&&row.id){
@@ -41,7 +78,9 @@ function edit(type,row={}){
 }
 async function save(row){
  const value={...row,id:row.id||crypto.randomUUID(),updatedAt:new Date().toISOString()}
+ if(row.id&&!ctx.rows.includes(row)&&!db.revisionOf(row.id))throw Error('This record is no longer available. Refresh to continue.')
  await db.put(value)
+ broadcast('changed')
  if(value.type==='Document'){
    value.filename=value.attachment?.name||value.filename
    delete value.attachment
@@ -56,12 +95,15 @@ async function remove(row){
  if(linked){alert('Unlink this from '+linked.title+' first.');return false}
  if(!confirm('Permanently delete “'+row.title+'” and all its versions?'))return false
  await db.drop(row)
+ broadcast('changed')
  ctx.rows=ctx.rows.filter(r=>r.id!==row.id)
  refresh()
  return true
 }
 function go(page){
+ if(!pages.includes(page))return
  ctx.page=page
+ if(location.hash!=='#'+page)history.pushState(null,'','#'+page)
  refresh()
  window.scrollTo(0,0)
 }
@@ -84,11 +126,17 @@ function refresh(){
  document.documentElement.classList.toggle('light',settings.theme==='Light'||(settings.theme==='System'&&matchMedia('(prefers-color-scheme: light)').matches))
  const {page}=ctx
  document.title=page+' · LifeOS'
- const toggle=()=>document.querySelector('#rail').classList.toggle('open')
+ const toggle=()=>{
+   const rail=document.querySelector('#rail')
+   const open=rail.classList.toggle('open')
+   document.querySelector('[aria-label="Menu"]')?.setAttribute('aria-expanded',String(open))
+   if(open)rail.querySelector('button.active')?.focus()
+   else document.querySelector('[aria-label="Menu"]')?.focus()
+ }
  const nav=pages.map((p,i)=>([4,8,10].includes(i)?`<div class="overline">${i===4?'Areas':i===8?'Library':'Workspace'}</div>`:'')+action(icon(icons[p])+p,()=>go(p),'nav '+(page===p?'active':''))).join('')
  const title=page==='Overview'?'Today'+(settings.name?', '+esc(settings.name):''):page
  document.querySelector('#app').innerHTML=`<aside id="rail"><div class="brand row">${icon('M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M3 16Q15 18 16 3 M8 21Q9 9 21 8')}LifeOS</div>
- <nav>${member?.is_admin?button('Users',manage,'nav accent'):''}${nav}</nav><div class="grow"></div><small style="padding:20px 12px 0">Private cloud workspace</small>${button('Ask LifeOS',()=>assistant(ctx),'nav')}</aside>
+ <nav aria-label="Workspace">${member?.is_admin?button('Users',manage,'nav accent'):''}${nav}</nav><div class="grow"></div><button type="button" class="nav" title="Refresh workspace" id="sync-state">Up to date</button>${button('Ask LifeOS',()=>assistant(ctx),'nav')}</aside>
  <div class="scrim"></div><main><header id="bar" class="row">
  ${action(icon('M3 5h18 M3 12h18 M3 19h18'),toggle,'mobile plain','Menu')}
  ${action(icon('M10 3a7 7 0 1 0 .1 0 M15 15l6 6')+'<span class="desktop">Search workspace</span><kbd class="desktop">Ctrl K</kbd>',search,'plain muted','Search workspace')}
@@ -96,16 +144,19 @@ function refresh(){
  ${button('＋ New',()=>palette(create),'primary')}</header>
  <div class="stack" id="canvas"><div class="spread"><h1>${title}</h1><span class="muted">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:settings.timezone})}</span></div>${content(page)}</div></main>`
  document.querySelector('.scrim').onclick=toggle
+ document.getElementById('sync-state').onclick=()=>recheck(true)
+ document.querySelector('nav .active')?.setAttribute('aria-current','page')
 }
 document.addEventListener('keydown',e=>{
  if(!unlocked||document.querySelector('dialog[open]'))return
- if(e.key==='Escape')document.querySelector('#rail')?.classList.remove('open')
+ if(e.key==='Escape'&&document.querySelector('#rail.open'))document.querySelector('.scrim').click()
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search()}
  if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==='n'&&!e.target.closest('input,textarea,select')){e.preventDefault();edit('Task')}
 })
 async function boot(){
  if(await db.handleAuthRedirect())return
  if(!db.cloud)return db.account()
+ if(pages.includes(location.hash.slice(1)))ctx.page=location.hash.slice(1)
  member=await db.membership()
  if(!member?.verified||member.status!=='approved')return waiting(member)
  let imported=0,importFailed=false
@@ -118,22 +169,29 @@ async function boot(){
  unlocked=true
  if(imported)toast('Imported '+imported+' private records.')
  if(importFailed)document.querySelector('main').insertAdjacentHTML('afterbegin','<p role="alert">Could not import your starter records. Reload to retry.</p>')
- let checking=false
- async function recheck(){
-   if(checking||document.hidden)return
-   checking=true
-   try{
-     const current=await db.membership()
-     if(!current?.verified||current.status!=='approved'||current.is_admin!==member.is_admin)location.reload()
-   }catch{
-     toast('Unable to verify access right now. Retrying automatically; server permissions still apply.')
+ if('BroadcastChannel' in window){
+   updates=new BroadcastChannel('lifeos.workspace.'+db.accountId())
+   updates.onmessage=({data})=>{
+     if(data?.kind==='logout'){db.clearSession();location.reload()}
+     if(data?.kind==='changed'){refreshDue=true;recheck()}
    }
-   finally{checking=false}
  }
- setInterval(recheck,60000)
- document.addEventListener('visibilitychange',recheck)
+ window.addEventListener('lifeos-logout',()=>broadcast('logout'))
+ window.addEventListener('hashchange',()=>{
+   const page=location.hash.slice(1)
+   if(document.querySelector('dialog[open]'))return history.replaceState(null,'','#'+ctx.page)
+   ctx.page=pages.includes(page)?page:'Overview'
+   refresh()
+ })
+ setInterval(()=>recheck(),60000)
+ if(ctx.settings.options?.alerts)recheck()
+ document.addEventListener('visibilitychange',()=>recheck())
+ document.addEventListener('close',()=>{if(refreshDue)recheck()},true)
+ window.addEventListener('online',()=>recheck(true))
+ window.addEventListener('offline',()=>syncState('Offline · Retry',true))
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+ matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if(ctx.settings.theme==='System')refresh()})
 }
 try{await boot()}catch(error){
  document.querySelector('#app').innerHTML='<section class="entry panel stack"><p>Unable to open workspace. '+esc(error.message)+'</p>'+button('Retry',()=>location.reload())+(db.cloud?button('Sign out',db.account):'')+'</section>'
 }
-

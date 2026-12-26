@@ -9,7 +9,7 @@ const formats = {
 async function readVersion(file, date) {
   const ext = file.name.split('.').pop().toLowerCase()
   if (!Object.hasOwn(formats, ext)) throw Error('Choose a supported file format.')
-  if (!file.size || file.size > 1048576) throw Error('Choose a nonempty file up to 1 MiB.')
+  if (!file.size || file.size > 5242880) throw Error('Choose a nonempty file up to 5 MiB.')
   const data = await new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(reader.result)
@@ -65,7 +65,7 @@ export function editKnowledge(ctx, type, row={}) {
   const note = type === 'Note'
   const versions = row.versions || []
   const related = rows.filter(r => r.id !== row.id &&
-    ['Note','Document','Task','Course','Application','Paper','Event','Project'].includes(r.type))
+    ['Note','Document','Task','Course','Application','Paper','Event','Project','Assessment','Dataset','Experiment','ProfileItem'].includes(r.type))
   const backlinks = row.id ? related.filter(r => references(r, row.id)) : []
   const links = related.filter(r=>r.type !== 'Project')
   const projects = related.filter(r=>r.type === 'Project')
@@ -76,7 +76,7 @@ export function editKnowledge(ctx, type, row={}) {
     <div class="spread"><h2 id="knowledge-title">${row.id ? 'Edit' : 'New'} ${type.toLowerCase()}</h2>
       <button type="button" data-close>Close</button></div>
     <label>Title<input name="title" required maxlength="250" autofocus value="${esc(row.title || '')}"></label>
-    ${note ? '' : `<label>${versions.length ? 'Upload next version' : 'File'} · 1 MiB maximum
+    ${note ? '' : `<label>${versions.length ? 'Upload next version' : 'File'} · 5 MiB maximum
       <input name="upload" type="file" accept="${Object.keys(formats).map(x=>'.'+x).join(',')}" ${versions.length?'':'required'}></label>
       <small class="muted">PDF, DOCX, XLSX, PPTX, TXT, MD, JPG, PNG, GIF or WebP</small>
       ${versions.map(v=>`<details data-version="${esc(v.version)}">
@@ -190,8 +190,8 @@ export function editKnowledge(ctx, type, row={}) {
       if (writing) await writing
       if (action==='delete') {
         if (dirty && revision && !confirm('Discard unsaved changes and continue to deletion?')) return
-        modal.close()
-        return ctx.remove(current)
+        if(await ctx.remove(current))modal.close()
+        return
       }
       if (action==='save' || (dirty && revision && note && fields.title.value.trim())) await flush()
       else if (dirty && revision && !confirm('Discard unsaved changes?')) return
@@ -241,4 +241,3 @@ if (typeof document !== 'undefined') document.addEventListener('input', e=>{
     element.hidden = !element.textContent.toLowerCase().includes(query)
   list.querySelector('.empty').hidden = Boolean(list.querySelector('[data-entry]:not([hidden])'))
 })
-

@@ -1,3 +1,4 @@
+import {downloadCalendar} from './calendar-export.js'
 // Calendar dates are floating wall dates in the workspace timezone. Using UTC
 // for arithmetic avoids adding or losing a day when the local offset changes.
 const statuses = ['To do', 'In progress', 'Done']
@@ -148,7 +149,7 @@ function tasks(ctx) {
     ${choices(ctx,['List','Board','Focus'],taskView,v=>taskView=v)}
     ${button('+ New task',()=>edit('Task',{date:today}),'primary')}</div>
     <div style="${wrap}"><input id="task-search" type="search" style="width:min(220px,100%)" value="${esc(query)}" placeholder="Title, notes or tags" aria-label="Search tasks">
-    ${button('Search',search)}${query ? button('Clear',()=>{query='';refresh()}) : ''}
+    ${button('Search',search)}${filtered.length?button('Bulk edit',()=>bulkDialog(ctx,filtered)):''}${query ? button('Clear',()=>{query='';refresh()}) : ''}
     ${button('Sort · ' + sort,()=>{sort=({'Due date':'Priority',Priority:'Title',Title:'Due date'})[sort];refresh()})}</div>
     ${choices(ctx,['All',...statuses,'High'],filter,v=>filter=v)}
     ${taskView === 'Focus' ? '<span class="muted">Open tasks due by today or marked high priority</span>' : ''}
@@ -224,14 +225,63 @@ function calendar(ctx) {
   }
   return `<div class="stack"><div class="spread" style="${wrap}">
     ${choices(ctx,['Day','Week','Month','Agenda'],calendarView,v=>calendarView=v)}
-    ${button('+ New event',()=>edit('Event',{date:cursor}),'primary')}</div>
+    ${button('Export calendar',()=>downloadCalendar(rows,settings.timezone))}${button('+ New event',()=>edit('Event',{date:cursor}),'primary')}</div>
     <div style="${wrap}">${button('Previous',()=>move(-1))}${button('Today',()=>jump(today))}${button('Next',()=>move(1))}
     <strong>${label(cursor,{month:'long',year:'numeric'})}</strong> <span class="muted">${esc(settings.timezone)}</span></div>
-    ${month ? `<div class="panel"><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:8px 0">
+    ${month ? `<div class="panel month"><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:8px 0">
       ${days.map(d=>'<span class="muted">'+d+'</span>').join('')}${cells.join('')}</div></div>` : ''}
     ${(month ? [cursor] : dates).map(day).join('')||empty('No plans for these seven days.')}</div>`
 }
 
 export function render(ctx) {
   return ({Tasks:tasks, Projects:projects, Calendar:calendar})[ctx.page](ctx)
+}
+
+export function bulkChanges(rows,ids,mode,value) {
+ const chosen=rows.filter(r=>r.type==='Task'&&ids.has(r.id))
+ if(!chosen.length)throw Error('Choose at least one task.')
+ return chosen.map(r=>{
+   if(mode==='priority'&&priorities.includes(value))return {...r,priority:value}
+   if(mode==='date'&&/^\d{4}-\d{2}-\d{2}$/.test(value))return {...r,date:value}
+   if(mode!=='status'||!statuses.includes(value))throw Error('Choose a valid value.')
+   const changed={...r,status:value}
+   const error=taskError(rows,changed)
+   if(error)throw Error(r.title+' · '+error)
+   if(value==='Done'&&['Daily','Weekly'].includes(r.repeat))
+     return {...changed,status:'To do',date:shift(r.date,r.repeat==='Daily'?1:7),completions:[...(r.completions||[]),r.date]}
+   return changed
+ })
+}
+function bulkDialog(ctx,tasks){
+ const modal=document.querySelector('#modal')
+ const options=values=>values.map(v=>'<option>'+v+'</option>').join('')
+ modal.innerHTML=`<form class="stack"><div class="spread"><h2>Edit tasks</h2><button type="button">Cancel</button></div>
+ <div class="grid"><label>Change<select name="mode"><option value="status">Status</option><option value="priority">Priority</option><option value="date">Due date</option></select></label>
+ <label>New value<select name="setting">${options(statuses)}</select><input name="day" type="date" value="${ctx.today}" hidden></label></div>
+ <label class="row"><input type="checkbox" name="selectAll">Select all shown</label>
+ <div class="dialog-list">${tasks.map(t=>`<label class="row"><input name="task" type="checkbox" value="${ctx.esc(t.id)}">${ctx.esc(t.title)}</label>`).join('')}</div>
+ <p role="alert"></p><button class="primary">Apply changes</button></form>`
+ const form=modal.querySelector('form'),f=form.elements
+ form.querySelector('button').onclick=()=>modal.close()
+ f.selectAll.onchange=()=>form.querySelectorAll('[name=task]').forEach(b=>b.checked=f.selectAll.checked)
+ f.mode.onchange=()=>{
+   f.setting.hidden=f.mode.value==='date'
+   f.day.hidden=!f.setting.hidden
+   f.setting.innerHTML=options(f.mode.value==='priority'?priorities:statuses)
+ }
+ form.onsubmit=async e=>{
+   e.preventDefault()
+   const submit=form.querySelector('.primary')
+   submit.disabled=true
+   try{
+    const ids=new Set(new FormData(form).getAll('task'))
+    const changes=bulkChanges(ctx.rows,ids,f.mode.value,f.setting.hidden?f.day.value:f.setting.value)
+    if(!confirm('Update '+changes.length+' selected tasks?'))return
+    await ctx.saveMany(changes)
+    modal.close()
+    ctx.toast('Updated '+changes.length+' tasks.')
+   }catch(error){form.querySelector('[role=alert]').textContent=error.message}
+   finally{submit.disabled=false}
+ }
+ modal.showModal()
 }
