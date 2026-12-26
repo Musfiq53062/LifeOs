@@ -1,0 +1,15 @@
+{
+  "name": "LifeOS · Personal workspace",
+  "short_name": "LifeOS",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#101619",
+  "background_color": "#101619",
+  "icons": [
+    {
+      "src": "/orbit.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

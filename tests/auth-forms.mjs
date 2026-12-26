@@ -23,7 +23,7 @@ function setup(){
 test('existing login and new registration use separate endpoints and preserve password whitespace',async()=>{
  const f=setup(),store=await import('../public/store.js?forms')
  await store.account('register',f.email)
- f.fields.password.value=' fake test value '
+ f.fields.repeat.value=f.fields.password.value=' fake test value '
  await f.submit()
  assert.equal(f.requests[0][0],'signup')
  assert.equal(f.saved.size,0)

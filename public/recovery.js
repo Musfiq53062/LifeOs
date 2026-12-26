@@ -39,7 +39,7 @@ export function emailVerification(raw,origin){
  const p=link.searchParams
  if(p.getAll('type').length!==1||p.getAll('token').length!==1)return null
  const type=p.get('type'),token_hash=p.get('token')
- if(!['signup','recovery'].includes(type)||!/^[-_a-zA-Z0-9]{24,256}$/.test(token_hash))return null
+ if(!['signup','recovery','magiclink'].includes(type)||!/^[-_a-zA-Z0-9]{24,256}$/.test(token_hash))return null
  return {type,token_hash}
 }
 
