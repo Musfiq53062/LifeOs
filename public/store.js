@@ -170,10 +170,10 @@ export async function account(mode="login",email=""){
    catch{alert('Could not revoke the remote session. Removing the session from this tab.')}
    window.dispatchEvent(new Event('lifeos-logout'))
    clearSession()
+   history.replaceState(null,'','#public')
    location.reload()
    return
  }
- const registering=mode==="register"
  const modal=document.querySelector('#app')
  modal.innerHTML=`<div class="welcome">
  <div class="scenery" aria-hidden="true">
@@ -184,17 +184,16 @@ export async function account(mode="login",email=""){
  </div>
  <div class="gate"><form class="stack auth-card">
  <div class="identity mobile"><img alt="" width="32" height="32" src="orbit.svg">LifeOS</div>
- <div class="switcher"><button type="button" data-signin aria-pressed="${!registering}">Sign in</button><button type="button" data-create aria-pressed="${registering}">Create account</button></div>
- <div><h1>${registering?'Create your account':'Welcome back'}</h1>
- <p>${registering?'Verify your email to request admin approval.':'Sign in to your private LifeOS workspace.'}</p></div>
+ <div class="overline">Administrator access only</div>
+ <div><h1>Admin sign in</h1>
+ <p>Sign in to the private LifeOS workspace. Visitor access needs no account.</p></div>
  <label>Email<input type="email" placeholder="you@example.com" required name="email" autocapitalize="none" autocomplete="username"></label>
- <label>Password<input type="password" placeholder="${registering?'At least 12 characters':'Your password'}" name="password" required autocomplete="${registering?'new-password':'current-password'}" ${registering?'minlength="12"':''}></label>
- ${registering?'<label>Confirm password<input type="password" name="repeat" autocomplete="new-password" required minlength="12"></label>':''}
+ <label>Password<input type="password" placeholder="Your password" name="password" required autocomplete="current-password"></label>
  <div class="spread"><label class="row"><input type="checkbox" data-show>Show password</label>
- ${registering?'':'<button class="link" type="button" data-reset>Forgot password?</button>'}</div>
- <div role="status" aria-live="polite"></div><button class="primary" type="submit">${registering?'Request access':'Open workspace'} <span aria-hidden="true">→</span></button>
- ${registering?'':'<button type="button" data-magic>Email me a sign-in link</button>'}
- <button type="button" class="link switch-mode" data-mode>${registering?'Back to sign in':'New to LifeOS? Create account'}</button>
+ <button class="link" type="button" data-reset>Forgot password?</button></div>
+ <div role="status" aria-live="polite"></div><button class="primary" type="submit">Open workspace <span aria-hidden="true">→</span></button>
+ <button type="button" data-magic>Email me a sign-in link</button>
+ <button type="button" class="link switch-mode" data-visitor>Back to public view</button>
  <details><summary>Email confirmation help</summary>
  <p>Enter your email above to request another confirmation. You can also verify an unopened link here.</p>
  <div class="row"><button class="plain" type="button" data-confirm>Resend confirmation</button>
@@ -203,13 +202,11 @@ export async function account(mode="login",email=""){
  const form=modal.querySelector('form')
  form.elements.email.value=email
  form.querySelector('[data-show]').onchange=e=>{
-  for(const name of ['password','repeat'])if(form.elements[name])form.elements[name].type=e.target.checked?'text':'password'
+  form.elements.password.type=e.target.checked?'text':'password'
  }
- form.querySelector('[data-signin]').onclick=()=>{if(registering)account('login',form.elements.email.value)}
- form.querySelector('[data-create]').onclick=()=>{if(!registering)account('register',form.elements.email.value)}
- form.querySelector('[data-mode]').onclick=()=>account(registering?'login':'register',form.elements.email.value)
+ form.querySelector('[data-visitor]').onclick=()=>{history.replaceState(null,'','#public');location.reload()}
  form.querySelector('[data-link]').onclick=()=>verifyEmailLink(form.elements.email.value)
- if(!registering)form.querySelector('[data-magic]').onclick=async event=>{
+ form.querySelector('[data-magic]').onclick=async event=>{
    const input=form.elements.email
    if(!input.reportValidity())return
    const button=event.currentTarget,status=form.querySelector('[role=status]')
@@ -217,7 +214,7 @@ export async function account(mode="login",email=""){
    status.textContent='Requesting a sign-in link…'
    try{
      await request('/auth/v1/otp?redirect_to='+encodeURIComponent(destination()),'POST',{email:input.value.trim(),create_user:false})
-     status.textContent='Check your email for a one-time link. New here? Choose Create account first.'
+     status.textContent='Check your email for a one-time link if this is an existing account.'
    }catch(err){status.textContent=err.message}
    finally{button.disabled=false}
  }
@@ -233,25 +230,19 @@ export async function account(mode="login",email=""){
   }catch(err){status.textContent=err.message}
   finally{button.disabled=false}
  }
- if(!registering)form.querySelector('[data-reset]').onclick=()=>requestReset(form.elements.email.value)
+ form.querySelector('[data-reset]').onclick=()=>requestReset(form.elements.email.value)
 
  form.onsubmit=async e=>{
   e.preventDefault()
-  const signup=registering
   const fields={email:form.elements.email.value.trim(),password:form.elements.password.value}
   const status=form.querySelector('[role=status]')
   status.textContent='Connecting…'
   form.querySelectorAll('button').forEach(b=>b.disabled=true)
   try{
-   if(signup){
-     const issue=passwordError(fields.password,form.elements.repeat.value)
-     if(issue)throw Error(issue)
-   }
-   const data=await request('/auth/v1/'+(signup?'signup?redirect_to='+encodeURIComponent(destination()):'token?grant_type=password'),'POST',fields)
+   const data=await request('/auth/v1/token?grant_type=password','POST',fields)
    if(!data.access_token){
     form.elements.password.value=''
-    if(form.elements.repeat)form.elements.repeat.value=''
-    status.textContent='Check your inbox for a confirmation link. Registering again does not change an existing password. Use Back to sign in, then Forgot password? if needed.'
+    status.textContent='Sign-in did not return a session. Check your email verification or reset your password.'
     return
    }
    keep(data)
@@ -387,7 +378,7 @@ async function recoveryScreen(redirect,setup=false){
   try{await client.revoke(redirect.token)}catch{revoked=false}
   app.innerHTML='<section class="entry panel stack"><h1>LifeOS</h1><h2>Password updated</h2><p></p><button class="primary">Sign in</button></section>'
   app.querySelector('p').textContent=revoked?'Sign in with your new password to continue.':'Password updated. The recovery session could not be revoked remotely; sign in with your new password.'
-  app.querySelector('button').onclick=()=>location.reload()
+  app.querySelector('button').onclick=()=>{history.replaceState(null,'','#admin');location.reload()}
  }
  return true
 }
@@ -401,12 +392,6 @@ export async function membership(){
 export async function directory(){
  return readPages('users','select='+columns+'&order=requested_at.desc,user_id.asc')
 }
-export async function decide(row,status){
- const filter='&user_id=eq.'+encodeURIComponent(row.user_id)+'&status=eq.'+encodeURIComponent(row.status)
- const changed=await request('/rest/v1/access_requests?select=user_id,status'+filter,'PATCH',{status},await access())
- if(changed.length!==1)throw Error('No update was made. Refresh the list and check your permissions.')
-}
-
 // Passwords go directly to Supabase Auth and never through the workspace API.
 export function changePassword(){
  const modal=document.querySelector('#modal')

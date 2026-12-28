@@ -1,10 +1,6 @@
-import {account, directory, decide} from './store.js'
+import {directory} from './store.js'
 import {button,esc} from './ui.js'
-
-export function waiting(member){
- const message = {pending:'Your request is waiting for admin approval.',denied:'The administrator declined this request.',revoked:'The administrator revoked access.'}
- document.querySelector('#app').innerHTML='<section class="entry panel stack"><h1>LifeOS</h1><h2>Access '+esc(member?.status||'unavailable')+'</h2><p>'+esc(member?.email)+'</p><p>'+esc(message[member?.status]||'Contact your administrator.')+'</p><div class="row">'+button('Check again',()=>location.reload(),'primary')+button('Sign out',account)+'</div></section>'
-}
+import {isAdminMember} from './visitor.js'
 
 export async function manage(){
  const modal=document.querySelector('#modal')
@@ -15,40 +11,28 @@ export async function manage(){
  modal.innerHTML=header+'<p>Loading accounts…</p>'
  try{
   const rows=await directory()
-  if(!rows.some(row=>row.is_admin))throw Error('Administrator access required.')
+  if(!rows.some(isAdminMember))throw Error('Administrator access required.')
   if(!modal.open||!modal.classList.contains('directory'))return
   function renderRow(row){
-    function control(label,status,css){
-      return button(label,async()=>{
-        if(!confirm(label+' access for '+row.email+'?'))return
-        await decide(row,status)
-        await manage()
-      },css)
-    }
-    const controls=row.is_admin?'Owner':row.status==='approved'
-      ?control('Revoke','revoked','danger')
-      :(row.verified?control('Approve','approved','primary'):'')+
-       (row.status==='pending'?control('Deny','denied','danger'):'')
-    return `<tr><td><strong>${esc(row.email)}</strong><br><small>${row.is_admin?'Admin':'Member'} · ${esc(row.requested_at.slice(0,10))}</small></td>
-      <td aria-label="Password hidden">••••••••</td>
+    return `<tr><td><strong>${esc(row.email)}</strong><br><small>${esc(String(row.requested_at||'').slice(0,10))}</small></td>
       <td>${row.verified?'Verified':'Unverified'}</td>
-      <td><span class="pill">${esc(row.status)}</span></td>
-      <td><div class="row">${controls}</div></td></tr>`
+      <td><span class="pill">${isAdminMember(row)?'Administrator':'Public visitor only'}</span></td>
+      <td>${esc(row.status)}</td></tr>`
   }
   modal.innerHTML=`<div class="stack">${header}
-    <div class="spread"><strong>${rows.length} accounts · ${rows.filter(r=>r.status==='pending').length} pending</strong>${button('Refresh',manage,'link')}</div>
+    <div class="spread"><strong>${rows.length} accounts · Administrator-only private workspace</strong>${button('Refresh',manage,'link')}</div>
     <div class="row"><input class="grow" type="search" placeholder="Find an email" aria-label="Find an email">
-      <select aria-label="Access status"><option value="">All statuses</option><option>pending</option><option>approved</option><option>denied</option><option>revoked</option></select></div>
+      <select aria-label="Access status"><option value="">All accounts</option><option value="admin">Administrator</option><option value="visitor">Visitor</option></select></div>
     <div class="account-table"><table aria-label="User accounts">
-     <thead><tr><th>Account</th><th>Password</th><th>Email</th><th>Access</th><th>Actions</th></tr></thead>
+     <thead><tr><th>Account</th><th>Email verification</th><th>Effective access</th><th>Previous status</th></tr></thead>
      <tbody>${rows.map(renderRow).join('')}</tbody></table><p hidden>No matching accounts.</p></div>
-    <small>Passwords are managed by Supabase Auth. The dots are a fixed mask. Only verified accounts can be approved.</small></div>`
-  const search=modal.querySelector('input'), filter=modal.querySelector('select')
+    <small>All non-admin accounts have public-view access only. Passwords and authentication secrets are never shown or stored in this directory.</small></div>`
+  const search=modal.querySelector('input'),filter=modal.querySelector('select')
   search.oninput=filter.onchange=()=>{
     let visible=0
     modal.querySelectorAll('tbody tr').forEach((tr,i)=>{
-      tr.hidden=!rows[i].email.toLowerCase().includes(search.value.trim().toLowerCase())||
-       !!filter.value&&filter.value!==rows[i].status
+      tr.hidden=!String(rows[i].email||'').toLowerCase().includes(search.value.trim().toLowerCase())||
+       !!filter.value&&filter.value!==(isAdminMember(rows[i])?'admin':'visitor')
       if(!tr.hidden)visible++
     })
     modal.querySelector('p').hidden=visible>0

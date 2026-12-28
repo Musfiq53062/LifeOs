@@ -4,13 +4,13 @@
 
 LifeOS brings daily planning, research, academic records, career documents and finances into a private web workspace. It works in desktop and mobile browsers.
 
-## First sign-in
+## Public and private access
 
-1. Select **Create account**, enter your email and a unique password of at least 12 characters, then select **Request access**. A Supabase dashboard account and a LifeOS login are separate.
-2. Open the latest verification email. Check the address on the confirmation screen before continuing. If you started with an email-only account, choose **Set a password** or use an email link.
-3. The verified owner receives admin access and imports the initial records once. Other users must wait for the owner to approve them. The owner manages requests under **Users**. Access changes do not delete records.
+Visitors can browse a static, read-only product overview without creating an account. No personal workspace records, files, profile details, or financial information are loaded by the public view.
 
-If a confirmation link fails, request another from **Email confirmation help**. Only paste an unopened link into the trusted LifeOS site. Use **Forgot password?** to reset your password. Neither approval nor verification can be skipped.
+The administrator uses **Admin sign in** with the existing verified owner account. Public registration and member approvals are no longer offered by the application. Password recovery and one-time sign-in links remain available to the existing account. The app checks a verified, approved administrator role before querying the workspace.
+
+The private Supabase project additionally enforces administrator-only row-level access and guards record writes and imports in the database. Existing non-admin accounts and their data are preserved but cannot read, create, edit, or delete private workspace records. These controls are not merely UI hiding.
 
 ## Working in LifeOS
 

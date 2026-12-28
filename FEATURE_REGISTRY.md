@@ -12,7 +12,7 @@
 | Notes and documents | Markdown preview, autosave, tags, backlinks, file history and downloads | Text and image previews, 5 MiB per version |
 | Analytics | Weekly recurring task chart, project time, research pipeline, goals, CGPA and monthly totals | Calculated from the signed-in account |
 | Notifications | Deadline inbox, seven days of events, dismiss and restore, quiet hours, optional browser alerts | Browser alerts need permission and an open app |
-| Cloud | Verified accounts, approvals, admin directory, per-user isolation, conflict detection and multi-tab refresh | The admin account requires email verification |
+| Cloud | Admin-only verified workspace, read-only public overview, admin directory, record isolation, conflict detection and multi-tab refresh | Visitors cannot read or modify private records |
 | Assistant | Source selection, local summaries, optional on-device generation, daily planning and drafts | No external model calls or automatic actions |
 | Focus | Cross-area deadline queue, dependency-aware next actions, project progress, research and career pipeline | Derived from private saved records |
 | Profile onboarding | Review and add a profile pack, preserve duplicates, remap links | Local preview; no external AI or public data |

@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 root = Path('public')
 member = dict(user_id='test', is_admin=True, email='owner@example.invalid',
               verified=True, status='approved', requested_at='2026-01-01')
-rows, files, errors = {}, {}, []
+rows, files, errors, backend_calls = {}, {}, [], []
 headers = {h['key']: h['value'] for h in json.load(open('vercel.json'))['headers'][0]['headers']}
 backend = headers['Content-Security-Policy'].split("connect-src 'self' ")[1].split(';')[0]
 
@@ -41,6 +41,7 @@ def transport(route):
             return route.fulfill(path=str(asset), headers=headers)
         return route.fulfill(status=404)
     assert req.url.startswith(backend + '/')
+    backend_calls.append((req.method,path))
     cors = {'Access-Control-Allow-Origin':'http://localhost',
             'Access-Control-Allow-Headers':'apikey, authorization, content-type, prefer',
             'Access-Control-Allow-Methods':'GET,POST,PATCH,PUT,OPTIONS'}
@@ -108,22 +109,22 @@ with sync_playwright() as pw:
         page.get_by_text(text,exact=False).first.wait_for()
     try:
         page.goto('http://localhost/')
-        see('Welcome back')
+        see('Public view · Read only')
+        assert page.locator('#canvas').count()==0
+        assert not backend_calls
+        assert page.get_by_role('button',name='Create account').count()==0
+        for width in [1380,375,320]:
+            page.set_viewport_size({'width':width,'height':810})
+            layout('public landing')
+        shot('visitor')
+        click('Admin sign in')
+        see('Administrator access only')
         shot('auth')
-        click('Create account')
-        page.set_viewport_size({'width':375,'height':810})
-        shot('register')
-        layout('signup')
         page.fill('[name=email]',member['email'])
-        page.fill('[name=password]','example-only-test')
-        page.fill('[name=repeat]','example-only-test')
-        click('Request access')
-        see('Check your inbox')
-        click('Back to sign in')
         page.fill('[name=password]','example-only-test')
         click('Open workspace')
         page.locator('#canvas').wait_for()
-        print('Signup, login, approved workspace',flush=True)
+        print('Read-only visitor, no backend requests, admin sign-in',flush=True)
         page.set_viewport_size({'width':1380,'height':860})
         click('＋ Add task')
         fill('title','Review work')
@@ -266,14 +267,14 @@ with sync_playwright() as pw:
                 shot('mobile')
         print('42 page layouts',flush=True)
         click('Sign out')
-        see('Welcome back')
+        see('Public view · Read only')
         page.goto('http://localhost/?callback=1#type=signup&access_token=sample&refresh_token=sample&expires_in=3600')
         see('Email verified')
         assert '#' not in page.url
         click('Continue to LifeOS')
         page.locator('#canvas').wait_for()
         click('Sign out')
-        see('Welcome back')
+        see('Public view · Read only')
         page.goto('http://localhost/?callback=2#type=magiclink&access_token=sample&refresh_token=sample&expires_in=3600')
         see('Email verified')
         click('Set a password')
@@ -284,16 +285,17 @@ with sync_playwright() as pw:
         click('Update password')
         see('Password updated')
         click('Sign in')
-        see('Welcome back')
-        member.update(status='pending',is_admin=False)
+        see('Administrator access only')
+        member.update(status='approved',is_admin=False)
+        backend_calls.clear()
         page.fill('[name=email]',member['email'])
         page.fill('[name=password]','example-only-test')
         click('Open workspace')
-        see('waiting for admin approval')
+        see('This account does not have administrator access')
         assert page.locator('#canvas').count()==0
-        click('Sign out')
-        see('Welcome back')
-        print('Verified links, private password setup and pending access gate',flush=True)
+        assert not any(path.endswith(('workspace_feed','import_owner_records','document_versions','save_workspace_record','save_workspace_batch')) for _,path in backend_calls)
+        assert page.get_by_role('button',name='Users').count()==0
+        print('Verified links, recovery and approved non-admin denied before private data fetch',flush=True)
         assert not errors,errors
         print('Logout passed')
     except Exception:

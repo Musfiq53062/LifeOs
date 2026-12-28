@@ -20,17 +20,14 @@ function setup(){
  }
  return {get,form,fields,saved,requests,email,app,submit:()=>form.onsubmit({preventDefault(){}})}
 }
-test('existing login and new registration use separate endpoints and preserve password whitespace',async()=>{
+test('admin sign-in never exposes registration or calls signup, and preserves password whitespace',async()=>{
  const f=setup(),store=await import('../public/store.js?forms')
  await store.account('register',f.email)
- f.fields.repeat.value=f.fields.password.value=' fake test value '
- await f.submit()
- assert.equal(f.requests[0][0],'signup')
- assert.equal(f.saved.size,0)
- await f.get('[data-mode]').onclick()
+ assert.match(f.app.innerHTML,/Admin sign in/)
+ assert.doesNotMatch(f.app.innerHTML,/Create account|Request access/)
  f.fields.password.value=' fake test value '
  await f.submit()
- assert.deepEqual(f.requests[1],['token',{email:f.email,password:' fake test value '}])
+ assert.deepEqual(f.requests,[['token',{email:f.email,password:' fake test value '}]])
  assert.equal(f.saved.size,1)
 })
 test('direct recovery verifies the email and never saves a recovery session',async()=>{

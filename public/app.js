@@ -1,4 +1,5 @@
-import {waiting,manage} from './access.js'
+import {manage} from './access.js'
+import {isAdminMember,visitorView} from './visitor.js'
 let member, unlocked=false,updates, rechecking=false,refreshDue=false
 const editable=()=>!document.querySelector('dialog[open], #canvas input:focus, #canvas textarea:focus, #canvas select:focus')&&!db.busy()
 const broadcast=kind=>updates?.postMessage({kind})
@@ -11,9 +12,12 @@ async function recheck(force=false){
  rechecking=true
  try{
   const current=await db.membership()
-  if(!current?.verified||current.status!=='approved'||current.is_admin!==member.is_admin){
+  if(!isAdminMember(current)){
     unlocked=false
+    ctx.rows=[]
+    db.clearSession()
     document.body.replaceChildren()
+    history.replaceState(null,'','#public')
     location.reload()
     return
   }
@@ -158,10 +162,17 @@ document.addEventListener('keydown',e=>{
 })
 async function boot(){
  if(await db.handleAuthRedirect())return
- if(!db.cloud)return db.account()
+ if(!db.cloud){
+  if(location.hash==='#admin')return db.account()
+  return visitorView(()=>{history.replaceState(null,'','#admin');db.account()})
+ }
  if(pages.includes(location.hash.slice(1)))ctx.page=location.hash.slice(1)
- member=await db.membership()
- if(!member?.verified||member.status!=='approved')return waiting(member)
+ try{member=await db.membership()}catch{member=null}
+ if(!isAdminMember(member)){
+   db.clearSession()
+   history.replaceState(null,'','#public')
+   return visitorView(()=>{history.replaceState(null,'','#admin');location.reload()},true)
+ }
  let imported=0,importFailed=false
  if(member.is_admin){
    try{imported=await db.importOwnerRecords()}

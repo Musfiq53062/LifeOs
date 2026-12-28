@@ -2,7 +2,7 @@
 
 ## Live acceptance checks
 
-- In a new browser, verify a real inbox, approve a member and open the workspace. Check sign-out, password recovery and refresh after token expiry. Automated browser tests use simulated identities. Configure a production SMTP provider in Supabase before inviting people outside the project team if the default sender is active.
+- In a new browser, verify a real inbox, sign in as the verified administrator and open the workspace. Check sign-out, password recovery and refresh after token expiry. Automated browser tests use simulated identities. Configure a production SMTP provider in Supabase before inviting people outside the project team if the default sender is active.
 - Submit the same transaction in two authenticated sessions. Active entries and monthly subscriptions have database uniqueness checks. The automated suite covers equivalent decimal values. Live concurrent posting and multi-device file upload still require verified user sessions.
 - Verify deployment after future Git pushes. A direct Vercel release is available when the Git integration fails.
 
@@ -17,9 +17,9 @@
 Record the date, deployed commit, environment, tester and pass/fail evidence for each check below. Use synthetic accounts and records; never commit tokens, passwords, personal records or backup contents.
 
 - [ ] Unverified account cannot open the workspace.
-- [ ] Verified non-owner cannot read or write workspace data before approval.
-- [ ] Approved member cannot read another member's records or file versions.
-- [ ] Non-admin cannot approve requests or change roles.
+- [ ] Verified non-owner cannot read or write workspace data, even if previously approved.
+- [ ] Non-admin cannot read any private records or file versions.
+- [ ] General users have no registration or editing controls; no account can approve other members through the client.
 - [ ] Revoked member loses access even with an existing session.
 - [ ] Password recovery and expired-session handling work on the production domain.
 - [ ] Concurrent edits reject stale revisions without silently losing data.
