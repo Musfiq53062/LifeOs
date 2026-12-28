@@ -2,7 +2,7 @@
 
 | Area | Available now | Scope |
 | --- | --- | --- |
-| Overview and settings | Daily progress, search, shortcuts, widget order, themes, time zone, currency, password, backup and restore | Restore adds missing records |
+| Overview and settings | Daily progress, search, shortcuts, widget order, themes, time zone, currency, password, encrypted backup and authenticated restore | Restore adds missing records; passphrase remains local |
 | Tasks and projects | List, board, focus, recurring tasks, dependencies, bulk editing, milestones, goals, habits and logged minutes | Recurring completions advance a single occurrence |
 | Calendar | Day, week, month, agenda, overlap checks, links, interviews and ICS download | Calendar export is one-way |
 | Academics | Credit-weighted CGPA, assessments and configurable scholarship targets | Eligibility depends on the institution |
@@ -15,4 +15,4 @@
 | Cloud | Admin-only verified workspace, read-only public overview, admin directory, record isolation, conflict detection and multi-tab refresh | Visitors cannot read or modify private records |
 | Assistant | Source selection, local summaries, optional on-device generation, daily planning and drafts | No external model calls or automatic actions |
 | Focus | Cross-area deadline queue, dependency-aware next actions, project progress, research and career pipeline | Derived from private saved records |
-| Profile onboarding | Review and add a profile pack, preserve duplicates, remap links | Local preview; no external AI or public data |
+| Profile onboarding | Strictly validate and review a profile pack, preserve existing records, remap links | Local preview; no external AI or public data |

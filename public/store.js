@@ -19,7 +19,7 @@ let versions=new Map()
 let writing=0, generation=0, sessionEpoch=0
 export const busy=()=>writing>0
 export function accountId(){return session?.id}
-export function clearSession(){keep(null);versions.clear();generation++}
+export function clearSession(){try{keep(null)}catch{}versions.clear();generation++}
 export function revisionOf(id){return versions.get(id)}
 export const cloud=Boolean(session)
 
@@ -29,6 +29,19 @@ function keep(value,renewal=false){
    expires:Date.now()+value.expires_in*1000,email:value.user.email,id:value.user.id}
  if(session)sessionStorage.setItem(key,JSON.stringify(session))
  else sessionStorage.removeItem(key)
+}
+export class WorkspaceAccessError extends Error {
+ constructor(message,reason,current=true){
+  super(message);this.name='WorkspaceAccessError';this.reason=reason;this.current=current
+ }
+}
+function denyWorkspace(message,reason,token){
+ const current=!!session&&token===session.access_token
+ if(current){
+  clearSession()
+  globalThis.window?.dispatchEvent?.(new Event('lifeos-access-denied'))
+ }
+ return new WorkspaceAccessError(message,reason,current)
 }
 async function request(path,method='GET',data,token){
  const headers={apikey,'Content-Type':'application/json'}
@@ -41,6 +54,14 @@ async function request(path,method='GET',data,token){
  }catch{
    throw Error(method==='GET'?'Unable to reach LifeOS. Check your connection and retry.':'Connection interrupted. Refresh and check your changes before trying again.')
  }
+ // A proxy can return non-JSON or no body for a denial. Classify the status
+ // before parsing it and never let the old response close another session.
+ if(path.startsWith('/rest/')&&!res.ok&&(res.status===401||res.status===403)){
+   throw denyWorkspace(res.status===401?'Your session expired. Please sign in.':'Administrator access denied.',res.status===401?'expired':'denied',token)
+ }
+ if(path.startsWith('/auth/v1/token?grant_type=refresh_token')&&!res.ok&&(res.status===401||res.status===403)){
+   throw new WorkspaceAccessError('Your session expired. Please sign in.','expired',false)
+ }
  const body=await res.text()
  let result=null
  if(body){
@@ -50,8 +71,6 @@ async function request(path,method='GET',data,token){
  if(!res.ok&&path.startsWith('/rest/')){
    if(result?.code==='23505')throw Error('This entry already exists. Refresh and check for duplicates.')
    if(result?.code==='23503')throw Error('A linked item changed. Refresh and check the references.')
-   if(res.status===401){if(session?.access_token===token){clearSession();location.reload()}throw Error('Your session expired. Please sign in.')}
-   if(res.status===403)throw Error('Access denied. Check your approval status.')
    if(result?.code!=='P0001')throw Error('Unable to complete the request. Check the fields and refresh before retrying.')
  }
  if(!res.ok&&path.startsWith('/auth/')&&res.status===422&&result?.error_code==='email_address_not_authorized')
@@ -61,7 +80,7 @@ async function request(path,method='GET',data,token){
 }
 let refreshing
 async function access(){
- if(!session)throw Error('Session closed.')
+ if(!session)throw new WorkspaceAccessError('Session closed.','closed',true)
  const epoch=sessionEpoch
  if(session.expires<Date.now()+60000){
    if(refreshing?.epoch!==epoch){
@@ -72,12 +91,11 @@ async function access(){
        if(data?.user?.id!==current.id||typeof data?.user?.email!=='string'||!data.user.email||
           typeof data.access_token!=='string'||!data.access_token||typeof data.refresh_token!=='string'||!data.refresh_token||
           !Number.isFinite(data.expires_in)||data.expires_in<=0){
-         clearSession()
-         throw Error('Unable to verify renewed session. Please sign in again.')
+         throw denyWorkspace('Unable to verify renewed session. Please sign in again.','invalid-renewal',current.access_token)
        }
        keep(data,true)
      }).catch(e=>{
-       if(sessionEpoch===epoch&&/expired|invalid refresh|refresh token|session not found/i.test(e.message)){clearSession();location.reload()}
+       if(sessionEpoch===epoch&&(e instanceof WorkspaceAccessError||/expired|invalid refresh|refresh token|session not found/i.test(e.message))){throw denyWorkspace('Your session expired. Please sign in.','expired',current.access_token)}
        throw e
      }).finally(()=>{if(refreshing===pending)refreshing=null})
      refreshing=pending

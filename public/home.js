@@ -69,12 +69,6 @@ export function preferences(ctx){
  const {settings:s,button,save,esc}=ctx
  const order=s.widgets||widgets
  const update=patch=>save({...s,type:'Preferences',title:'Preferences',...patch})
- async function download(){
-  if(!confirm('Download an unencrypted backup including all document versions? Keep this file private.'))return
-  ctx.toast('Preparing backup…')
-  await exportBackup(ctx)
-  ctx.toast('Backup download started.')
- }
  function profile(){
   ctx.form('Preferences',{...s,title:s.name||'My workspace'},[
    {key:'theme',label:'Appearance',type:'select',options:['Dark','Light','System']},
@@ -83,6 +77,6 @@ export function preferences(ctx){
   ],{noNotes:true,noDelete:true,titleLabel:'Display name',submit:r=>update({...r,name:r.title})})
  }
  return `<div class="grid"><div class="stack"><section class="panel stack"><h2>Preferences</h2><p>${esc(s.name)} · ${s.theme} · ${s.currency} · ${esc(s.timezone)}</p><p class="muted">Changing time zone keeps scheduled wall times unchanged.</p>${button('Edit preferences',profile)}${button('Change password',changePassword)}${button('Reminder settings',()=>reminderOptions(ctx))}</section>
- <section class="panel stack"><h2>Workspace data</h2><p>Records and document versions are stored in your private Supabase account. Changes sync when you return and once per minute. Open editors keep your draft until you close them.</p><p class="muted">The export includes file contents and is unencrypted. Keep it private.</p>${button('Export JSON',download)}${button('Restore backup',()=>restoreDialog(ctx))}${button('Import private profile',()=>profileImportDialog(ctx))}<small>Restore supports up to 24 MiB and 1,000 changes per file. Review larger exports before restoring.</small></section></div>
+ <section class="panel stack"><h2>Workspace data</h2><p>Records and document versions are stored in your private Supabase account. Changes sync when you return and once per minute. Open editors keep your draft until you close them.</p><p class="muted">Backups include document versions and are encrypted locally with your own passphrase. No passphrase is stored or transmitted. Keep the file and passphrase separate.</p>${button('Export encrypted backup',()=>exportBackup(ctx))}${button('Restore backup',()=>restoreDialog(ctx))}${button('Import private profile',()=>profileImportDialog(ctx))}<small>Up to 24 MiB of plaintext or about 32 MiB encrypted, and 1,000 changes. Close other editing sessions before exporting. Restore adds only missing records.</small></section></div>
  <section class="panel"><h2>Overview widgets</h2>${[...order,...widgets.filter(k=>!order.includes(k))].map((k,i)=>`<div class="item"><span class="grow">${k}</span>${i>0&&i<order.length?button('Move up',()=>{const next=[...order];next.splice(i,1);next.splice(i-1,0,k);return update({widgets:next})},'plain'):''}${button(order.includes(k)?'Hide':'Show',()=>update({widgets:order.includes(k)?order.filter(x=>x!==k):[...order,k]}),'link')}</div>`).join('')}</section></div>`
 }

@@ -1,10 +1,4 @@
-const formats = {
-  pdf:'application/pdf', txt:'text/plain', md:'text/markdown',
-  png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', gif:'image/gif',
-  docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-}
+import {fileFormats as formats,validFileVersion} from './validation.js'
 
 async function readVersion(file, date) {
   const ext = file.name.split('.').pop().toLowerCase()
@@ -16,21 +10,19 @@ async function readVersion(file, date) {
     reader.onerror = () => reject(Error('Unable to read the selected file.'))
     reader.readAsDataURL(file.slice(0, file.size, formats[ext]))
   })
-  return {name:file.name, date, size:file.size, data}
+  const version={name:file.name,date,size:file.size,data}
+  if(!validFileVersion(version))throw Error("File contents do not match the selected format or declared size.")
+  return version
 }
 
-export function validVersion({name, data}) {
-  if(typeof name!=='string'||typeof data!=='string')return false
-  const ext = name.split('.').pop().toLowerCase()
-  return Object.hasOwn(formats, ext) && data.startsWith('data:'+formats[ext]+';base64,') &&
-    /^data:[a-z0-9.+/-]+;base64,[a-z0-9+/]+=*$/i.test(data)
+export function validVersion(version) {
+  return validFileVersion(version,{requireSize:false})
 }
 
 export function preview(version, esc) {
+  if (!validVersion(version)) return 'Preview unavailable'
   const {name, data} = version
   const ext = name.split('.').pop().toLowerCase()
-  if (!validVersion(version))
-    return 'Preview unavailable'
   if (formats[ext].startsWith('image/'))
     return `<img style="max-width:100%;max-height:22rem" src="${esc(data)}" alt="${esc(name)}">`
   if (ext === 'txt' || ext === 'md') {
@@ -110,7 +102,7 @@ export function editKnowledge(ctx, type, row={}) {
       body.textContent='Loading version…'
       try{
         const version=await ctx.loadVersion(row.id,Number(details.dataset.version))
-        if(!validVersion(version))throw Error('This file has an unsupported format.')
+        if(!validFileVersion(version))throw Error('This file has an invalid format or size.')
         body.innerHTML=preview(version,esc)+
           `<a download="${esc(version.name)}" href="${esc(version.data)}">Download version ${esc(version.version)}</a>`
         loaded=true

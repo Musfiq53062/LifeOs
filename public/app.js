@@ -1,11 +1,22 @@
 import {manage} from './access.js'
 import {isAdminMember,visitorView} from './visitor.js'
-let member, unlocked=false,updates, rechecking=false,refreshDue=false
+let member, unlocked=false,updates, rechecking=false,refreshDue=false,locked=false
 const editable=()=>!document.querySelector('dialog[open], #canvas input:focus, #canvas textarea:focus, #canvas select:focus')&&!db.busy()
 const broadcast=kind=>updates?.postMessage({kind})
 const syncState=(label,warning=false)=>{
  const element=document.getElementById('sync-state')
  if(element){element.textContent=label;element.classList.toggle('danger',warning)}
+}
+function lockPrivate(){
+ if(locked)return
+ locked=true;unlocked=false;refreshDue=false
+ ctx.rows=[]
+ updates?.close()
+ db.clearSession()
+ // Clear private contents, including open dialogs and file previews, before the reload.
+ document.body.replaceChildren()
+ history.replaceState(null,'','#public')
+ location.reload()
 }
 async function recheck(force=false){
  if(!unlocked||rechecking||document.hidden)return
@@ -13,17 +24,13 @@ async function recheck(force=false){
  try{
   const current=await db.membership()
   if(!isAdminMember(current)){
-    unlocked=false
-    ctx.rows=[]
-    db.clearSession()
-    document.body.replaceChildren()
-    history.replaceState(null,'','#public')
-    location.reload()
+    lockPrivate()
     return
   }
   if(force||refreshDue||await db.changed()){
     if(!editable()){refreshDue=true;syncState('Updates pending');return}
     const rows=await db.list(editable)
+    if(!unlocked)return
     if(!rows){refreshDue=true;return}
     refreshDue=false
     ctx.rows=rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))
@@ -31,11 +38,17 @@ async function recheck(force=false){
   }else if(ctx.today!==new Date().toLocaleDateString('sv-SE',{timeZone:ctx.settings.timezone}))refresh()
   syncState('Up to date')
   if(editable())await Promise.resolve().then(()=>dailyAlert(ctx,ctx.rows.filter(openDeadline))).catch(()=>{})
- }catch{syncState('Sync paused · Retry',true)}
+ }catch(error){
+  if(error instanceof db.WorkspaceAccessError&&error.current)lockPrivate()
+  else if(unlocked)syncState('Sync paused · Retry',true)
+ }
  finally{rechecking=false}
 }
 async function saveMany(rows){
+ if(!unlocked)throw Error('Administrator session closed.')
+ rows.forEach(assertWorkspaceInput)
  await db.updateMany(rows)
+ if(!unlocked)throw Error('Administrator session closed.')
  broadcast('changed')
  refreshDue=true
  await recheck(true)
@@ -50,6 +63,7 @@ import * as finance from './finance.js'
 import {overview,preferences,openDeadline} from './home.js'
 import {dailyAlert} from './routines.js'
 import {focusPanel} from './focus.js'
+import {assertWorkspaceInput} from './input-validation.js'
 
 const icons={
  Focus:'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12',
@@ -83,9 +97,12 @@ function edit(type,row={}){
  go('Finance')
 }
 async function save(row){
+ if(!unlocked)throw Error('Administrator session closed.')
  const value={...row,id:row.id||crypto.randomUUID(),updatedAt:new Date().toISOString()}
  if(row.id&&!ctx.rows.includes(row)&&!db.revisionOf(row.id))throw Error('This record is no longer available. Refresh to continue.')
+ assertWorkspaceInput(value)
  await db.put(value)
+ if(!unlocked)throw Error('Administrator session closed.')
  broadcast('changed')
  if(value.type==='Document'){
    value.filename=value.attachment?.name||value.filename
@@ -97,10 +114,12 @@ async function save(row){
  return value
 }
 async function remove(row){
+ if(!unlocked)throw Error('Administrator session closed.')
  const linked=ctx.rows.find(r=>[r.projectId,r.parentId,r.dependencyId,r.datasetId,r.applicationId,r.subscription,r.courseId,r.linkId,r.paperId,r.account,r.destination,...(r.linkedIds||[])].includes(row.id))
  if(linked){alert('Unlink this from '+linked.title+' first.');return false}
  if(!confirm('Permanently delete “'+row.title+'” and all its versions?'))return false
  await db.drop(row)
+ if(!unlocked)throw Error('Administrator session closed.')
  broadcast('changed')
  ctx.rows=ctx.rows.filter(r=>r.id!==row.id)
  refresh()
@@ -167,7 +186,10 @@ async function boot(){
   return visitorView(()=>{history.replaceState(null,'','#admin');db.account()})
  }
  if(pages.includes(location.hash.slice(1)))ctx.page=location.hash.slice(1)
- try{member=await db.membership()}catch{member=null}
+ try{member=await db.membership()}catch(error){
+  if(!(error instanceof db.WorkspaceAccessError))throw error
+  member=null
+ }
  if(!isAdminMember(member)){
    db.clearSession()
    history.replaceState(null,'','#public')
@@ -186,11 +208,12 @@ async function boot(){
  if('BroadcastChannel' in window){
    updates=new BroadcastChannel('lifeos.workspace.'+db.accountId())
    updates.onmessage=({data})=>{
-     if(data?.kind==='logout'){db.clearSession();location.reload()}
+     if(data?.kind==='logout'){lockPrivate()}
      if(data?.kind==='changed'){refreshDue=true;recheck()}
    }
  }
  window.addEventListener('lifeos-logout',()=>broadcast('logout'))
+ window.addEventListener('lifeos-access-denied',lockPrivate)
  window.addEventListener('hashchange',()=>{
    const page=location.hash.slice(1)
    if(document.querySelector('dialog[open]'))return history.replaceState(null,'','#'+ctx.page)
@@ -207,5 +230,8 @@ async function boot(){
  matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if(ctx.settings.theme==='System')refresh()})
 }
 try{await boot()}catch(error){
- document.querySelector('#app').innerHTML='<section class="entry panel stack"><p>Unable to open workspace. '+esc(error.message)+'</p>'+button('Retry',()=>location.reload())+(db.cloud?button('Sign out',db.account):'')+'</section>'
+ if(error instanceof db.WorkspaceAccessError){
+   db.clearSession();history.replaceState(null,'','#public')
+   visitorView(()=>{history.replaceState(null,'','#admin');location.reload()},true)
+ }else document.querySelector('#app').innerHTML='<section class="entry panel stack"><p>Unable to open workspace. '+esc(error.message)+'</p>'+button('Retry',()=>location.reload())+(db.cloud?button('Sign out',db.account):'')+'</section>'
 }

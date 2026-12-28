@@ -12,4 +12,8 @@ The repository stores application code and synthetic tests. Keep SQL, actual rec
 
 ## 29 December 2026 — Administrator-only mode
 
-Public access is now a static read-only product overview with no workspace requests. The private project has administrator-only restrictive policies on all 23 application tables, and the persistence and owner-import routines enforce the verified administrator gate. A rollback-only database regression test passed for administrator read/write and non-admin workspace read, write, batch and import denial. Actual general-user account data is preserved. No SQL or account data is committed. The frontend release is tested separately; public signup configuration still needs confirmation in the dashboard.
+Public access is now a static read-only product overview with no workspace requests. The private project has administrator-only restrictive policies on all 23 application tables, and the persistence and owner-import routines enforce the verified administrator gate. A rollback-only database regression test passed for administrator read/write and non-admin workspace read, write, batch and import denial. Actual general-user account data is preserved. No SQL or account data is committed. The frontend release was tested and deployed separately.
+
+## 29 December 2026 — Phase 0
+
+Public sign-ups are disabled in the active Supabase authentication configuration; existing administrator verified access remains available. The existing private onboarding pack was checked in the live import preview with zero new records; the original records were preserved. Source changes add fail-closed access denial, strict record/import/file validation and browser-local authenticated encrypted backups. Export/restore verification uses synthetic records; live personal backup creation requires the administrator to choose a passphrase.

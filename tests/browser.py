@@ -10,6 +10,7 @@ root = Path('public')
 member = dict(user_id='test', is_admin=True, email='owner@example.invalid',
               verified=True, status='approved', requested_at='2026-01-01')
 rows, files, errors, backend_calls = {}, {}, [], []
+forced_access_error = {"status":None}
 headers = {h['key']: h['value'] for h in json.load(open('vercel.json'))['headers'][0]['headers']}
 backend = headers['Content-Security-Policy'].split("connect-src 'self' ")[1].split(';')[0]
 
@@ -46,6 +47,8 @@ def transport(route):
             'Access-Control-Allow-Headers':'apikey, authorization, content-type, prefer',
             'Access-Control-Allow-Methods':'GET,POST,PATCH,PUT,OPTIONS'}
     body = req.post_data_json or {}
+    if path.endswith('/access_requests') and req.method=='GET' and forced_access_error['status']:
+        return route.fulfill(status=forced_access_error['status'],body='Synthetic access response',headers=cors)
     try:
         name = path.split('/')[-1]
         if req.method == 'OPTIONS' or name in ['signup','logout','recover','resend']:
@@ -85,7 +88,7 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={'width':1380,'height':860})
     page.set_default_timeout(8000)
     page.on('pageerror',lambda e:errors.append(str(e)))
-    page.on('console',lambda m:errors.append(m.text[:155]) if m.type=='error' else None)
+    page.on('console',lambda m:errors.append(m.text[:155]) if m.type=='error' and not (forced_access_error['status'] and 'Failed to load resource' in m.text) else None)
     page.on('dialog',lambda d:d.accept())
     page.route('**/*',transport)
     def click(name):
@@ -167,17 +170,51 @@ with sync_playwright() as pw:
         click('Save')
         closed()
         page.locator('html.light').wait_for(state='attached')
+        click('Export encrypted backup')
+        fill('passphrase','synthetic test phrase')
+        fill('confirmation','mistyped synthetic phrase')
+        click('Create encrypted backup')
+        see('The passphrases do not match.')
+        fill('confirmation','synthetic test phrase')
         with page.expect_download() as download:
-            click('Export JSON')
-        backup=json.loads(Path(download.value.path()).read_text())
-        assert any(r['type']=='Document' and r['versions'][0]['data'] for r in backup['records'])
+            click('Create encrypted backup')
+        backup_text=Path(download.value.path()).read_text()
+        backup=json.loads(backup_text)
+        assert backup['format']=='lifeos-encrypted-backup'
+        assert 'private version' not in backup_text and 'synthetic test phrase' not in backup_text and 'example.txt' not in backup_text
+        # Simulate a missing synthetic document, never a real database deletion.
+        doc_key=next(k for k,v in rows.items() if v['record_type']=='Document')
+        expected_data=files[doc_key][0]['data']
+        rows.pop(doc_key)
+        files.pop(doc_key)
+        page.reload()
+        nav('Settings')
         click('Restore backup')
-        page.locator('[name=file]').set_input_files({'name':'example.json','mimeType':'application/json','buffer':json.dumps(backup).encode()})
+        page.locator('[name=file]').set_input_files({'name':'example.lifeos.json','mimeType':'application/json','buffer':backup_text.encode()})
+        see('Encrypted backup selected')
+        fill('passphrase','incorrect synthetic phrase')
+        click('Unlock backup')
+        see('Unable to unlock backup')
+        assert page.get_by_role('button',name='Restore missing records').is_disabled()
+        fill('passphrase','synthetic test phrase')
+        click('Unlock backup')
+        see('1 to restore')
+        click('Restore missing records')
+        page.locator('#canvas').wait_for()
+        nav('Documents')
+        see('example.txt')
+        assert files[doc_key][0]['data']==expected_data
+        nav('Settings')
+        click('Restore backup')
+        page.locator('[name=file]').set_input_files({'name':'example.lifeos.json','mimeType':'application/json','buffer':backup_text.encode()})
+        fill('passphrase','synthetic test phrase')
+        click('Unlock backup')
         see('0 to restore')
+        assert page.get_by_role('button',name='Restore missing records').is_disabled()
         click('Cancel')
         nav('Overview')
         shot('light')
-        print('Light theme, export and restore preview',flush=True)
+        print('Encrypted backup, mismatch/wrong-key rejection, additive document restore, repeat-safe preview',flush=True)
         nav('Users')
         see('1 accounts')
         click('Close')
@@ -250,6 +287,10 @@ with sync_playwright() as pw:
             {'id':'3ec662a5-bb30-4ef8-92fa-c15e375ae164','type':'Project','title':'Field notes','status':'Active','category':'Research'},
             {'id':'f479d9c1-cc9c-49d3-98f2-d5ec2d0689bd','type':'Task','title':'Private profile task','status':'To do','priority':'High','projectId':'3ec662a5-bb30-4ef8-92fa-c15e375ae164'}
         ]}
+        bad_profile={'format':'lifeos-profile-1','records':[{'id':'f479d9c1-cc9c-49d3-98f2-d5ec2d0689bd','type':'Task','title':'Invalid date','date':'2026-02-31'}]}
+        page.locator('[name=file]').set_input_files({'name':'invalid.json','mimeType':'application/json','buffer':json.dumps(bad_profile).encode()})
+        see('Invalid date')
+        assert page.get_by_role('button',name='Import new records').is_disabled()
         page.locator('[name=file]').set_input_files({'name':'profile.json','mimeType':'application/json','buffer':json.dumps(profile).encode()})
         see('1 new records · 1 existing matches')
         click('Import new records')
@@ -266,8 +307,17 @@ with sync_playwright() as pw:
             if width==375:
                 shot('mobile')
         print('42 page layouts',flush=True)
-        click('Sign out')
+        forced_access_error['status']=503
+        page.locator('#sync-state').click()
+        see('Sync paused')
+        assert page.locator('#canvas').count()==1
+        # Explicit denial, unlike a transient service outage, clears private state.
+        forced_access_error['status']=403
+        page.locator('#sync-state').click()
         see('Public view · Read only')
+        assert page.locator('#canvas').count()==0
+        forced_access_error['status']=None
+        print('Transient error preserves workspace; verified access denial locks private UI',flush=True)
         page.goto('http://localhost/?callback=1#type=signup&access_token=sample&refresh_token=sample&expires_in=3600')
         see('Email verified')
         assert '#' not in page.url
