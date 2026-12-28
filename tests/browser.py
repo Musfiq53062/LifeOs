@@ -308,6 +308,8 @@ with sync_playwright() as pw:
             if width==375:
                 shot('mobile')
         print('42 page layouts',flush=True)
+        page.set_viewport_size({'width':1380,'height':860})
+        page.locator('#sync-state').wait_for(state='visible')
         forced_access_error['status']=503
         page.locator('#sync-state').click()
         see('Sync paused')
