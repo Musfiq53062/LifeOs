@@ -16,14 +16,15 @@ try{
  session=null
 }
 let versions=new Map()
-let writing=0, generation=0
+let writing=0, generation=0, sessionEpoch=0
 export const busy=()=>writing>0
 export function accountId(){return session?.id}
-export function clearSession(){keep(null);versions.clear()}
+export function clearSession(){keep(null);versions.clear();generation++}
 export function revisionOf(id){return versions.get(id)}
 export const cloud=Boolean(session)
 
-function keep(value){
+function keep(value,renewal=false){
+ if(!renewal)sessionEpoch++
  session=value && {access_token:value.access_token,refresh_token:value.refresh_token,
    expires:Date.now()+value.expires_in*1000,email:value.user.email,id:value.user.id}
  if(session)sessionStorage.setItem(key,JSON.stringify(session))
@@ -49,7 +50,7 @@ async function request(path,method='GET',data,token){
  if(!res.ok&&path.startsWith('/rest/')){
    if(result?.code==='23505')throw Error('This entry already exists. Refresh and check for duplicates.')
    if(result?.code==='23503')throw Error('A linked item changed. Refresh and check the references.')
-   if(res.status===401){clearSession();location.reload();throw Error('Your session expired. Please sign in.')}
+   if(res.status===401){if(session?.access_token===token){clearSession();location.reload()}throw Error('Your session expired. Please sign in.')}
    if(res.status===403)throw Error('Access denied. Check your approval status.')
    if(result?.code!=='P0001')throw Error('Unable to complete the request. Check the fields and refresh before retrying.')
  }
@@ -61,20 +62,38 @@ async function request(path,method='GET',data,token){
 let refreshing
 async function access(){
  if(!session)throw Error('Session closed.')
+ const epoch=sessionEpoch
  if(session.expires<Date.now()+60000){
-   refreshing??=request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:session.refresh_token}).then(data=>{if(session)keep(data)}).catch(e=>{
-     if(/expired|invalid refresh|refresh token|session not found/i.test(e.message)){clearSession();location.reload()}
-     throw e
-   }).finally(()=>refreshing=null)
-   await refreshing
+   if(refreshing?.epoch!==epoch){
+     const current=session
+     const pending={epoch}
+     pending.promise=request('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:current.refresh_token}).then(data=>{
+       if(!session||sessionEpoch!==epoch)throw Error('Session closed.')
+       if(data?.user?.id!==current.id||typeof data?.user?.email!=='string'||!data.user.email||
+          typeof data.access_token!=='string'||!data.access_token||typeof data.refresh_token!=='string'||!data.refresh_token||
+          !Number.isFinite(data.expires_in)||data.expires_in<=0){
+         clearSession()
+         throw Error('Unable to verify renewed session. Please sign in again.')
+       }
+       keep(data,true)
+     }).catch(e=>{
+       if(sessionEpoch===epoch&&/expired|invalid refresh|refresh token|session not found/i.test(e.message)){clearSession();location.reload()}
+       throw e
+     }).finally(()=>{if(refreshing===pending)refreshing=null})
+     refreshing=pending
+   }
+   await refreshing.promise
  }
+ if(!session||sessionEpoch!==epoch)throw Error('Session closed.')
  return session.access_token
 }
 async function readPages(resource,query,limit=100){
- const result=[]
+ const result=[],epoch=sessionEpoch
  for(;;){
+   if(sessionEpoch!==epoch)throw Error('Session closed.')
    const path='/rest/v1/'+resource+'?'+query+'&limit='+limit+'&offset='+result.length
    const batch=await request(path,'GET',undefined,await access())
+   if(sessionEpoch!==epoch)throw Error('Session closed.')
    if(!Array.isArray(batch))throw Error('Invalid server response. Refresh to try again.')
    result.push(...batch)
    if(batch.length<limit)return result
