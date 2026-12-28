@@ -16,3 +16,5 @@
 | Assistant | Source selection, local summaries, optional on-device generation, daily planning and drafts | No external model calls or automatic actions |
 | Focus | Cross-area deadline queue, dependency-aware next actions, project progress, research and career pipeline | Derived from private saved records |
 | Profile onboarding | Strictly validate and review a profile pack, preserve existing records, remap links | Local preview; no external AI or public data |
+
+- Research Mission Control: linked evidence, verified portfolio counters, literature screening, research questions and hypotheses, reproducible run configurations, metric/table/figure results, manuscript checklist and LaTeX/BibTeX downloads. New metadata is stored privately in versioned research notes; ordinary research records remain accessible as working inventory.

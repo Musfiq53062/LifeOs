@@ -131,3 +131,5 @@ progress{accent-color:var(--accent);width:100%}
 .visitor-footer{padding:28px 0 12px;color:var(--muted);font-size:13px}
 @media(max-width:800px){.visitor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.visitor-header .visitor-badge{margin-inline-start:0}}
 @media(max-width:480px){.visitor-grid{grid-template-columns:1fr}.visitor-header .visitor-badge{order:3;flex-basis:100%}.visitor-header [data-admin]{margin-inline-start:auto}}
+
+.research-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:14px}.research-stats .panel{display:grid;gap:8px}.research-figure{font-size:clamp(29px,3vw,40px);color:var(--accent)}

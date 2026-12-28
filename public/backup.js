@@ -1,3 +1,4 @@
+import {isResearchNote,parseResearchNote} from './research-model.js'
 import {encode} from './records.js'
 import {assertImportedRecord,assertImportReferences,referenceTypes,validDate,validTimestamp} from './validation.js'
 import {batch,fileHistory} from './store.js'
@@ -19,6 +20,7 @@ export function restorePlan(snapshot,existing){
  let settings=0
  for(const row of input){
   assertImportedRecord(row)
+  if(isResearchNote(row)&&!parseResearchNote(row))throw Error('Invalid Research Mission Control record in backup.')
   const value=normalizeRecord(row)
   if(seen.has(value.id))throw Error('Invalid or duplicate record in this backup.')
   if(ids.has(value.id)&&existingById.get(value.id).type!==value.type)throw Error('A backup ID belongs to a different record type.')

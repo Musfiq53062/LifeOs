@@ -5,6 +5,7 @@ import {restoreDialog,exportBackup} from './backup.js'
 import {reminderOptions,reminderList,weeklyReview,budgetLine} from './routines.js'
 import {agenda,conflicts,toggleTask} from './planner.js'
 import {academicSummary} from './study.js'
+import {portfolioSummary} from './research-model.js'
 import {money,summarize} from './finance.js'
 
 const closedDeadlineStatuses={
@@ -32,6 +33,7 @@ export function overview(ctx){
  const {currency}=settings
  const report=summarize(rows,today.slice(0,7),currency)
  const study=academicSummary(of('Course'))
+ const research=portfolioSummary(rows)
  const empty=label=>`<div class="empty">${label}</div>`
  const item=(r,detail='')=>`<div class="item">${r.type==='Task'?ctx.action(r.status==='Done'?'✓':'○',()=>toggleTask(ctx,r),'plain accent','Toggle '+r.title):''}<div class="grow">${button(r.title,()=>edit(r.type,r),'plain')}<div class="muted small">${esc(detail)}</div></div>${r.priority?`<span class="pill">${esc(r.priority)}</span>`:''}</div>`
  const eventList=events.map(r=>item(r,r.time+' – '+r.end+(overlaps.has(r.id)?' · Conflict':''))).join('')
@@ -44,7 +46,9 @@ export function overview(ctx){
   ['Completed tasks',done.length+' / '+tasks.length,'All tasks currently marked Done'],
   ['Time logged',tasks.reduce((n,t)=>n+Number(t.minutes||0),0)+' min','Total minutes recorded on tasks'],
   ['CGPA',study.cgpa?.toFixed(2)??'—',study.gradedCredits+' graded credits · weighted by credits on one scale'],
-  ['Published papers',of('Paper').filter(p=>p.status==='Published').length,'Papers marked Published'],
+  ['Accepted papers',research.acceptedCount,'Verified portfolio only'],
+  ['Published papers',research.publishedPaperCount,'Publication source evidence only'],
+  ['Published datasets',research.datasetCount,'Verified publication evidence only'],
   ['Monthly net',money(report.net,currency),'Income less expenses · transfers excluded'],
   ['Active projects',of('Project').filter(p=>p.status==='Active').length,'Projects marked Active']
  ]
@@ -57,7 +61,7 @@ export function overview(ctx){
  Finance:panel('This month',`<div class="metric">${money(report.net,currency)}</div><small>Net · ${money(report.expense,currency)} spent</small><p>${esc(budgetLine(rows,report,currency,today.slice(0,7)))}</p>`,'Finance'),
  Deadlines:panel('Other deadlines',due(upcoming.slice(0,5))||empty('No other deadlines.'),'Notifications'),
  Academics:panel('Academics',`<div class="metric">${study.cgpa?.toFixed(2)??'—'} CGPA</div><small>${study.gradedCredits} graded credits</small>`),
- Research:panel('Research',of('Paper').slice(0,3).map(r=>item(r,r.status)).join('')||empty('No papers saved.'))
+ Research:panel('Research',`<div class="grid"><div><span class="muted">Accepted papers</span><div class="metric">${research.acceptedCount}</div></div><div><span class="muted">Published datasets</span><div class="metric">${research.datasetCount}</div></div></div><small>Verified portfolio only; working records are kept separately.</small>`)
  }
  const order=settings.widgets||widgets
  return `<div class="panel hero spread"><div class="stack grow"><div><div class="overline">Daily progress</div><div class="metric">${todayTasks.length?finished+' of '+todayTasks.length+' tasks complete':'Plan your day'}</div><p class="muted">${events.length} scheduled · ${dated.filter(r=>r.date<today).length} overdue · ${esc(settings.timezone)}</p></div>

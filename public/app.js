@@ -58,6 +58,8 @@ import * as db from './store.js'
 import {button,action,esc,toast,editor,reset,palette} from './ui.js'
 import * as plan from './planner.js'
 import * as study from './study.js'
+import * as research from './research.js'
+import {isResearchNote} from './research-model.js'
 import * as library from './knowledge.js'
 import * as finance from './finance.js'
 import {overview,preferences,openDeadline} from './home.js'
@@ -96,6 +98,7 @@ async function latestRows(){
  return ctx.rows
 }
 function edit(type,row={}){
+ if(type==='Note'&&isResearchNote(row))return research.editResearchNote(ctx,row)
  if(['Task','Event','Project'].includes(type))return plan.editPlan(ctx,type,row)
  if(type==='Document'&&row.id){
    return db.fileVersionIndex(row.id).then(versions=>library.editKnowledge(ctx,type,{...row,versions})).catch(e=>toast(e.message))
@@ -147,7 +150,8 @@ function search(){
 function content(page){
  if(page==='Focus')return focusPanel(ctx)
  if(['Calendar','Tasks','Projects'].includes(page))return plan.render(ctx)
- if(['Academics','Research','Career'].includes(page))return study.render(ctx)
+ if(page==='Research')return research.render(ctx)
+ if(['Academics','Career'].includes(page))return study.render(ctx)
  if(['Notes','Documents'].includes(page))return library.render(ctx)
  if(page==='Finance')return finance.render(ctx)
  if(page==='Settings')return preferences(ctx)

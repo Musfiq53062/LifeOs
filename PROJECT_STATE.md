@@ -17,3 +17,7 @@ Public access is now a static read-only product overview with no workspace reque
 ## 29 December 2026 — Phase 0
 
 Public sign-ups are disabled in the active Supabase authentication configuration; existing administrator verified access remains available. The existing private onboarding pack was checked in the live import preview with zero new records; the original records were preserved. Source changes add fail-closed access denial, strict record/import/file validation and browser-local authenticated encrypted backups. Export/restore verification uses synthetic records; live personal backup creation requires the administrator to choose a passphrase.
+
+## Phase 1 — Research Mission Control
+
+Research now provides ten views: dashboard, paper manager, dataset registry, literature review, research planner, experiment tracker, result artifacts, manuscript drafts, evidence registry and analytics. Portfolio metrics count distinct, valid evidence-backed records and separate acceptance from publication. New research records reuse the administrator-only Note and relationship tables and the existing revision-controlled save and backup paths. No personal inventory is included in source. The public overview remains static and cannot access these records.

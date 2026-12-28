@@ -244,6 +244,52 @@ with sync_playwright() as pw:
         with page.expect_download() as bib:
             click('Export references')
         assert 'First paper' in Path(bib.value.path()).read_text()
+        # Research records and evidence are stored in the authenticated backend, not demo constants.
+        click('Paper Manager')
+        paper_card=page.locator('article').filter(has_text='First paper')
+        paper_card.get_by_role('button',name='Edit',exact=True).click()
+        fill('venue','Example Conference')
+        page.locator('dialog[open] [name=status]').select_option('Accepted')
+        click('Save');closed()
+        paper_card.get_by_role('button',name='Register evidence',exact=True).click()
+        page.locator('dialog[open] [name=sourceType]').select_option('Owner confirmation')
+        fill('authorship','First author')
+        click('Save');closed()
+        click('Add paper');fill('title','Unverified accepted paper');fill('venue','Example Conference')
+        page.locator('dialog[open] [name=status]').select_option('Accepted');click('Save');closed()
+        click('Dashboard')
+        assert page.locator('.research-stats section').filter(has_text='Accepted papers').locator('.research-figure').inner_text()=='01'
+        assert page.locator('.research-stats section').filter(has_text='Example Conference').locator('.research-figure').inner_text()=='01'
+        see('Owner-confirmed (not independently verified)')
+        click('Dataset Registry');click('Add dataset');fill('title','Example published dataset');fill('version','1');fill('license','CC BY 4.0');fill('url','https://example.org/dataset');click('Save');closed()
+        page.locator('article').filter(has_text='Example published dataset').get_by_role('button',name='Register evidence',exact=True).click()
+        fill('doi','10.1234/example');fill('publicationDate','2025-01-01');fill('recordCount','100');fill('variableCount','3')
+        click('Save');closed();click('Dashboard')
+        assert page.locator('.research-stats section').filter(has_text='Published datasets').locator('.research-figure').inner_text()=='01'
+        see('Published 2025-01-01')
+        click('Literature Library');click('New literature');fill('title','Reviewed reference')
+        page.locator('dialog[open] [name=status]').select_option('Reviewed');fill('researchGap','An untested assumption.');click('Save');closed();see('Reviewed reference')
+        click('Research Planner');click('New research task');fill('title','Research question one')
+        page.locator('dialog[open] [name=status]').select_option('To do');page.locator('dialog[open] [name=priority]').select_option('High');page.locator('dialog[open] [name=stage]').select_option('Methodology');fill('researchQuestion','Can the method generalize?');fill('hypothesis','A testable difference');click('Save');closed();see('Research question one')
+        click('Experiment Tracker');click('Add experiment');fill('title','Example experiment');click('Save');closed()
+        experiment_id=next(k for k,v in rows.items() if v['title']=='Example experiment')
+        click('New experiment run');fill('title','Planned run');page.locator('dialog[open] [name=status]').select_option('Planned');page.locator('dialog[open] [name=scope]').select_option('Development');fill('seed','42');page.locator(f'dialog[open] input[name=linked][value="{experiment_id}"]').check();click('Save');closed();see('Planned run')
+        click('Results Manager');click('New result');fill('title','Recorded test metric');page.locator('dialog[open] [name=status]').select_option('Preliminary');page.locator('dialog[open] [name=scope]').select_option('Development');fill('metric','F1');fill('value','0.8');fill('split','Validation');fill('measuredOn','2025-01-01');page.locator(f'dialog[open] input[name=linked][value="{experiment_id}"]').check();click('Save');closed();see('Recorded test metric')
+        click('Manuscript Manager');click('New manuscript');fill('title','Draft manuscript');page.locator('dialog[open] [name=status]').select_option('Draft');fill('latexDraft',r'\section{Methods} Synthetic test.')
+        paper_id=next(k for k,v in rows.items() if v['title']=='First paper')
+        page.locator(f'dialog[open] input[name=linked][value="{paper_id}"]').check();click('Save');closed();see('Draft manuscript')
+        with page.expect_download() as latex:
+            click('Download LaTeX draft')
+        assert 'Synthetic test' in Path(latex.value.path()).read_text()
+        with page.expect_download() as refs:
+            click('Download linked BibTeX')
+        assert 'First paper' in Path(refs.value.path()).read_text()
+        click('Evidence Registry');see('Evidence · First paper');see('Evidence · Example published dataset')
+        click('Research Analytics');see('Evidence coverage')
+        page.reload();nav('Research');click('Dashboard');see('Confirmed evidence-backed inventory')
+        assert page.locator('.research-stats section').filter(has_text='Accepted papers').locator('.research-figure').inner_text()=='01'
+        assert page.locator('.research-stats section').filter(has_text='Published datasets').locator('.research-figure').inner_text()=='01'
+        print('Research Mission Control: evidence, inventory, plans, runs, results, manuscript exports, reload',flush=True)
         nav('Career')
         click('Build a CV')
         page.locator('dialog[open] [name=source]').first.check()
