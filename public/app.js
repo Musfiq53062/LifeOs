@@ -86,7 +86,15 @@ function icon(d){
 }
 const pages=['Overview','Focus',...Object.keys(icons).filter(p=>!['Overview','Focus'].includes(p))]
 const defaults={name:'',timezone:'Asia/Dhaka',currency:'BDT',theme:'Dark'}
-const ctx={page:'Overview',rows:[],edit,save,saveMany,remove,go,toast,esc,button,action,refresh,loadVersion:db.fileVersion,form:(...args)=>editor(ctx,...args)}
+const ctx={page:'Overview',rows:[],edit,save,saveMany,remove,go,toast,esc,button,action,refresh,latestRows,loadVersion:db.fileVersion,form:(...args)=>editor(ctx,...args)}
+async function latestRows(){
+ if(!unlocked)throw Error('Administrator session closed.')
+ const fresh=await db.list(()=>true)
+ if(!unlocked||!fresh)throw Error('Workspace changed while loading. Retry.')
+ ctx.rows=fresh.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))
+ refreshDue=true
+ return ctx.rows
+}
 function edit(type,row={}){
  if(['Task','Event','Project'].includes(type))return plan.editPlan(ctx,type,row)
  if(type==='Document'&&row.id){

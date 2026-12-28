@@ -89,13 +89,15 @@ export function profileImportDialog(ctx){
   e.preventDefault()
   if(!active||!plan?.count||submit.disabled||loading)return
   try{
-   const latest=profilePlan(snapshot,ctx.rows)
-   if(JSON.stringify(latest.items)!==JSON.stringify(plan.items)){plan=null;submit.disabled=true;throw Error('Workspace changed. Select the profile pack again to review updated matches.')}
-   if(!confirm('Add '+plan.count+' private profile records to this account?'))return
-   loading=true;submit.disabled=input.disabled=true;status.textContent='Importing…'
+   loading=true;submit.disabled=input.disabled=true;status.textContent='Checking current workspace…'
+   const fresh=ctx.latestRows?await ctx.latestRows():ctx.rows
+   const latest=profilePlan(snapshot,fresh)
+   if(JSON.stringify(latest.items)!==JSON.stringify(plan.items)){plan=null;throw Error('Workspace changed. Select the profile pack again to review updated matches.')}
+   if(!confirm('Add '+plan.count+' private profile records to this account?')){status.textContent='Import cancelled.';return}
+   status.textContent='Importing…'
    await batch(plan.items);location.reload()
-  }catch(error){status.textContent=error.message;submit.disabled=!plan?.count;input.disabled=false}
-  finally{loading=false}
+  }catch(error){if(active)status.textContent=error.message}
+  finally{loading=false;if(active){submit.disabled=!plan?.count;input.disabled=false}}
  }
  modal.showModal()
 }

@@ -96,6 +96,7 @@ with sync_playwright() as pw:
     def fill(name,value):
         page.locator('dialog[open] [name="'+name+'"]').first.fill(value)
     def nav(name):
+        page.locator('#canvas').wait_for(state='visible')
         if not page.locator('#rail').is_visible():
             click('Menu')
         page.locator('nav').get_by_role('button',name=name,exact=True).click()

@@ -1,5 +1,5 @@
 import {encode} from './records.js'
-import {assertImportedRecord,assertImportReferences,referenceTypes} from './validation.js'
+import {assertImportedRecord,assertImportReferences,referenceTypes,validDate,validTimestamp} from './validation.js'
 import {batch,fileHistory} from './store.js'
 import {BACKUP_FORMAT,MAX_BACKUP_BYTES,MAX_ENCRYPTED_FILE_BYTES,encryptBackup,decryptBackup,inspectEncryptedBackup} from './backup-crypto.js'
 
@@ -11,6 +11,7 @@ function normalizeRecord(row){
  return value
 }
 export function restorePlan(snapshot,existing){
+ if(!Array.isArray(snapshot)&&(!snapshot||Object.keys(snapshot).some(k=>!['format','exportedAt','records'].includes(k))||Object.hasOwn(snapshot,'exportedAt')&&!validDate(snapshot.exportedAt)&&!validTimestamp(snapshot.exportedAt)))throw Error('Invalid backup envelope.')
  const input=Array.isArray(snapshot)?snapshot:snapshot?.format==='lifeos-1'?snapshot.records:null
  if(!Array.isArray(input)||!input.length||input.length>1000)throw Error('Choose a LifeOS backup with 1–1,000 records.')
  const existingRows=existing.map(normalizeRecord),existingById=new Map(existingRows.map(r=>[r.id,r]))
@@ -68,12 +69,14 @@ export function downloadFile(name,content,type){
 // Fetch private records and document versions using the existing authenticated API.
 // Do not persist passphrases, derived keys, plaintext archives, or encrypted copies on the server.
 async function collectBackup(ctx,stillOpen){
- if(!ctx.rows.length||ctx.rows.length>1000)throw Error('A restorable backup needs 1–1,000 records.')
+ const source=ctx.latestRows?await ctx.latestRows():ctx.rows
+ if(!stillOpen())return null
+ if(!source.length||source.length>1000)throw Error('A restorable backup needs 1–1,000 records.')
  const records=[]
  // Count encoded bytes during collection to avoid collecting arbitrarily large histories.
  const encoder=new TextEncoder()
  let bytes=128
- for(const row of [...ctx.rows]){
+ for(const row of [...source]){
   if(!stillOpen())return null
   const record=row.type==='Document'?{...row,versions:await fileHistory(row.id)}:{...row}
   if(!stillOpen())return null
@@ -121,10 +124,10 @@ export function restoreDialog(ctx){
  const form=modal.querySelector('form'),input=form.elements.file,status=form.querySelector('[role=status]'),submit=form.querySelector('.primary')
  const unlock=form.querySelector('[data-unlock]'),password=form.elements.passphrase,decrypt=form.querySelector('[data-decrypt]')
  const warning=form.querySelector('[data-warning]'),preview=form.querySelector('[data-preview]')
- let plan,envelope,legacy=false,generation=0,active=true,restoring=false
+ let plan,envelope,reviewedSnapshot,legacy=false,generation=0,active=true,restoring=false
  const current=token=>active&&modal.open&&modal.contains(form)&&token===generation
  const clear=()=>{
-  generation++;plan=null;envelope=null;legacy=false;password.value='';unlock.hidden=true
+  generation++;plan=null;envelope=null;reviewedSnapshot=null;legacy=false;password.value='';unlock.hidden=true
   decrypt.disabled=password.disabled=false;warning.hidden=true;submit.disabled=true;preview.replaceChildren()
  }
  const guardCancel=e=>{if(restoring)e.preventDefault()}
@@ -132,7 +135,7 @@ export function restoreDialog(ctx){
  modal.addEventListener('close',()=>{active=false;clear();modal.removeEventListener('cancel',guardCancel)},{once:true})
  form.querySelector('[data-cancel]').onclick=()=>{if(!restoring){active=false;clear();modal.close()}}
  function showPlan(snapshot){
-  plan=restorePlan(snapshot,ctx.rows)
+  plan=restorePlan(snapshot,ctx.rows);reviewedSnapshot=snapshot
   const ids=new Set()
   for(const item of plan.items){
    if(ids.has(item.id))continue
@@ -180,11 +183,21 @@ export function restoreDialog(ctx){
  form.onsubmit=async e=>{
   e.preventDefault()
   if(!plan?.count||submit.disabled||restoring)return
-  if(!confirm((legacy?'This is an unencrypted legacy backup. Only continue if you trust it. ':'')+'Add '+plan.count+' records to this workspace? Existing records will be preserved.'))return
   restoring=true;submit.disabled=input.disabled=true;form.querySelector('[data-cancel]').disabled=true
-  status.textContent='Restoring…'
-  try{await batch(plan.items);location.reload()}
-  catch(e){status.textContent=e.message;submit.disabled=input.disabled=false;restoring=false;form.querySelector('[data-cancel]').disabled=false}
+  status.textContent='Checking current workspace…'
+  try{
+   const fresh=ctx.latestRows?await ctx.latestRows():ctx.rows
+   const latest=restorePlan(reviewedSnapshot,fresh)
+   if(JSON.stringify(latest.items)!==JSON.stringify(plan.items)){
+    preview.replaceChildren();plan=null;showPlan(reviewedSnapshot)
+    status.textContent+=' · Workspace changed; review the updated preview.'
+    return
+   }
+   if(!confirm((legacy?'This is an unencrypted legacy backup. Only continue if you trust it. ':'')+'Add '+plan.count+' records to this workspace? Existing records will be preserved.')){status.textContent='Restore cancelled.';return}
+   status.textContent='Restoring…'
+   await batch(plan.items);location.reload()
+  }catch(e){if(active)status.textContent=e.message}
+  finally{restoring=false;if(active){submit.disabled=!plan?.count;input.disabled=false;form.querySelector('[data-cancel]').disabled=false}}
  }
  modal.showModal()
 }
