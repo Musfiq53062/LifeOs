@@ -37,7 +37,7 @@ async function recheck(force=false){
     refresh()
   }else if(ctx.today!==new Date().toLocaleDateString('sv-SE',{timeZone:ctx.settings.timezone}))refresh()
   syncState('Up to date')
-  if(editable())await Promise.resolve().then(()=>dailyAlert(ctx,ctx.rows.filter(openDeadline))).catch(()=>{})
+  if(editable())await Promise.resolve().then(async()=>{const displayed=await execution.alertDueRules(ctx);if(!displayed&&editable())await dailyAlert(ctx,ctx.rows.filter(openDeadline))}).catch(()=>{})
  }catch(error){
   if(error instanceof db.WorkspaceAccessError&&error.current)lockPrivate()
   else if(unlocked)syncState('Sync paused · Retry',true)
@@ -205,6 +205,7 @@ function content(page){
  if(page==='Integrations')return integrations.integrationsPage(ctx)
  if(['Notes','Documents'].includes(page))return library.render(ctx)
  if(page==='Finance')return finance.render(ctx)
+ if(page==='Notifications')return execution.reminderInbox(ctx)+overview(ctx)
  if(page==='Settings')return preferences(ctx)
  return overview(ctx)
 }

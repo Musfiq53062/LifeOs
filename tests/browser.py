@@ -336,12 +336,15 @@ with sync_playwright() as pw:
         page.locator('article').filter(has_text='Captured workflow task').get_by_role('button',name='Convert to Task',exact=True).click();click('Save');closed();see('Converted')
         assert sum(r['title']=='Captured workflow task' and r['record_type']=='Task' for r in rows.values())==1
         click('Today');click('Set capacity');fill('minutes','180');click('Save');closed();see('180 min capacity')
+        page.locator('article').filter(has_text='Research question one').get_by_role('button',name='Plan linked work',exact=True).click();fill('planned','35');click('Save');closed();see('35 min planned')
+        click('Include calendar snapshots');see('No saved timed calendar snapshot covers this date.');click('Exclude calendar snapshots')
         click('Reminder rules');click('New reminder rule');fill('title','Private fixture reminder')
         target=next(k for k,v in rows.items() if v['record_type']=='Task' and v['title']=='Captured workflow task')
         page.locator('dialog[open] [name=link]').select_option(target);click('Save');closed();see('Private fixture reminder')
         with page.expect_download() as reminders:
             click('Export calendar alarms')
         alarm_text=Path(reminders.value.path()).read_text();assert 'BEGIN:VALARM' in alarm_text and 'Captured workflow task' not in alarm_text
+        nav('Notifications');see('Scheduled reminder rules');see('Private fixture reminder')
         nav('Academics');click('+ Add transcript');fill('title','Owner-confirmed fixture CGPA');fill('institution','Example University');fill('program','Example degree');fill('asOf','2025-01-01');fill('cgpa','3.8');fill('scale','4')
         page.locator('dialog[open] [name=verification]').select_option('Owner confirmed');fill('confirmedOn','2025-01-01');click('Save');closed();see('Owner-confirmed fixture CGPA');see('3.8 / 4')
         nav('Integrations');see('Integration control center');click('Import .ics snapshot');fill('source','Synthetic calendar');fill('start','2025-01-01');fill('end','2025-01-07')
