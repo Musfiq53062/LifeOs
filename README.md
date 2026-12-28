@@ -38,3 +38,9 @@ python -m http.server 8080 --directory public
 For isolated browser tests install Playwright for Python and its Chromium runtime. Run `python tests/browser.py` from the repository root. Optionally set `CHROMIUM` to an installed Chromium binary. Browser requests are intercepted and use synthetic test inputs. No real login or email is required.
 
 Deploy the repository root to Vercel with `public` as output. Keep the browser project URL, publishable key, production redirect, Supabase Site URL and connect-src policy aligned. Use a private test project for schema work. Confirm the production domain, anonymous denial, email delivery and approved workspace before onboarding members.
+
+## Personal focus and profile packs
+
+The Focus page brings together upcoming deadlines, ready and blocked tasks, active project progress, unfinished research, career follow-ups, and academic assessments. It uses only the current approved workspace's records and does not contact external AI services.
+
+For a reviewed private profile pack, use Settings → Import private profile. The pack is a small JSON file with format `lifeos-profile-1` and a records array (up to 200 records). Import shows a preview and skips exact IDs or conservative matches on title, DOI, dataset URL, or project repository; duplicate records are not overwritten. Links to matched records are remapped. Resolve ambiguous matches manually. The pack is not an account backup or a repository artifact; keep it private, verify every claim, and never include passwords, tokens, or private external links.

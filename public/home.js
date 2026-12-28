@@ -1,4 +1,6 @@
 import {changePassword} from './store.js'
+import {focusPanel} from './focus.js'
+import {profileImportDialog} from './profile-import.js'
 import {restoreDialog,exportBackup} from './backup.js'
 import {reminderOptions,reminderList,weeklyReview,budgetLine} from './routines.js'
 import {agenda,conflicts,toggleTask} from './planner.js'
@@ -15,7 +17,7 @@ export function openDeadline(row){
    !closedDeadlineStatuses[row.type].includes(row.status))
 }
 
-const widgets=['Tasks','Calendar','Projects','Finance','Deadlines','Academics','Research']
+const widgets=['Focus','Tasks','Calendar','Projects','Finance','Deadlines','Academics','Research']
 export function overview(ctx){
  const {page,rows,today,button,edit,esc,go,settings}=ctx
  const of=type=>rows.filter(r=>r.type===type)
@@ -48,6 +50,7 @@ export function overview(ctx){
  ]
  if(page==='Analytics')return weeklyReview(ctx)+`<div class="grid">${stats.map(([name,value,info])=>`<section class="panel"><h2>${name}</h2><div class="metric">${esc(value)}</div><p class="muted">${info}</p></section>`).join('')}</div>`
  const cards={
+ Focus:focusPanel(ctx,true),
  Tasks:panel('Task queue',due(queue.slice(0,6))||empty('No outstanding tasks due today.')+button('＋ Plan a task',()=>edit('Task',{date:today}),'link'),'Tasks'),
  Calendar:panel('Today’s agenda',eventList||empty('No events scheduled.')+button('＋ Schedule an event',()=>edit('Event'),'link'),'Calendar'),
  Projects:panel('Active projects',of('Project').filter(p=>p.status==='Active').slice(0,4).map(p=>item(p,p.category)).join('')||empty('No active projects.')),
@@ -80,6 +83,6 @@ export function preferences(ctx){
   ],{noNotes:true,noDelete:true,titleLabel:'Display name',submit:r=>update({...r,name:r.title})})
  }
  return `<div class="grid"><div class="stack"><section class="panel stack"><h2>Preferences</h2><p>${esc(s.name)} · ${s.theme} · ${s.currency} · ${esc(s.timezone)}</p><p class="muted">Changing time zone keeps scheduled wall times unchanged.</p>${button('Edit preferences',profile)}${button('Change password',changePassword)}${button('Reminder settings',()=>reminderOptions(ctx))}</section>
- <section class="panel stack"><h2>Workspace data</h2><p>Records and document versions are stored in your private Supabase account. Changes sync when you return and once per minute. Open editors keep your draft until you close them.</p><p class="muted">The export includes file contents and is unencrypted. Keep it private.</p>${button('Export JSON',download)}${button('Restore backup',()=>restoreDialog(ctx))}<small>Restore supports up to 24 MiB and 1,000 changes per file. Review larger exports before restoring.</small></section></div>
+ <section class="panel stack"><h2>Workspace data</h2><p>Records and document versions are stored in your private Supabase account. Changes sync when you return and once per minute. Open editors keep your draft until you close them.</p><p class="muted">The export includes file contents and is unencrypted. Keep it private.</p>${button('Export JSON',download)}${button('Restore backup',()=>restoreDialog(ctx))}${button('Import private profile',()=>profileImportDialog(ctx))}<small>Restore supports up to 24 MiB and 1,000 changes per file. Review larger exports before restoring.</small></section></div>
  <section class="panel"><h2>Overview widgets</h2>${[...order,...widgets.filter(k=>!order.includes(k))].map((k,i)=>`<div class="item"><span class="grow">${k}</span>${i>0&&i<order.length?button('Move up',()=>{const next=[...order];next.splice(i,1);next.splice(i-1,0,k);return update({widgets:next})},'plain'):''}${button(order.includes(k)?'Hide':'Show',()=>update({widgets:order.includes(k)?order.filter(x=>x!==k):[...order,k]}),'link')}</div>`).join('')}</section></div>`
 }

@@ -45,8 +45,10 @@ import * as library from './knowledge.js'
 import * as finance from './finance.js'
 import {overview,preferences,openDeadline} from './home.js'
 import {dailyAlert} from './routines.js'
+import {focusPanel} from './focus.js'
 
 const icons={
+ Focus:'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12',
  Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  Tasks:'M3 6l2 2 4-5 M3 16l2 2 4-5 M12 6h9 M12 16h9',
  Calendar:'M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4',
@@ -64,7 +66,7 @@ const icons={
 function icon(d){
  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>`
 }
-const pages=Object.keys(icons)
+const pages=['Overview','Focus',...Object.keys(icons).filter(p=>!['Overview','Focus'].includes(p))]
 const defaults={name:'',timezone:'Asia/Dhaka',currency:'BDT',theme:'Dark'}
 const ctx={page:'Overview',rows:[],edit,save,saveMany,remove,go,toast,esc,button,action,refresh,loadVersion:db.fileVersion,form:(...args)=>editor(ctx,...args)}
 function edit(type,row={}){
@@ -112,6 +114,7 @@ function search(){
  palette([['Ask LifeOS',()=>assistant(ctx)],...create,...pages.map(p=>['Go to '+p,()=>go(p)]),...ctx.rows.filter(r=>r.type!=='Preferences').map(r=>[r.type+' · '+r.title,()=>edit(r.type,r),[r.notes,r.tags,r.doi,r.authors,r.category,r.date].join(' ')])])
 }
 function content(page){
+ if(page==='Focus')return focusPanel(ctx)
  if(['Calendar','Tasks','Projects'].includes(page))return plan.render(ctx)
  if(['Academics','Research','Career'].includes(page))return study.render(ctx)
  if(['Notes','Documents'].includes(page))return library.render(ctx)
@@ -133,7 +136,7 @@ function refresh(){
    if(open)rail.querySelector('button.active')?.focus()
    else document.querySelector('[aria-label="Menu"]')?.focus()
  }
- const nav=pages.map((p,i)=>([4,8,10].includes(i)?`<div class="overline">${i===4?'Areas':i===8?'Library':'Workspace'}</div>`:'')+action(icon(icons[p])+p,()=>go(p),'nav '+(page===p?'active':''))).join('')
+ const nav=pages.map(p=>(['Academics','Notes','Analytics'].includes(p)?`<div class="overline">${p==='Academics'?'Areas':p==='Notes'?'Library':'Workspace'}</div>`:'')+action(icon(icons[p])+p,()=>go(p),'nav '+(page===p?'active':''))).join('')
  const title=page==='Overview'?'Today'+(settings.name?', '+esc(settings.name):''):page
  document.querySelector('#app').innerHTML=`<aside id="rail"><div class="brand row">${icon('M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M3 16Q15 18 16 3 M8 21Q9 9 21 8')}LifeOS</div>
  <nav aria-label="Workspace">${member?.is_admin?button('Users',manage,'nav accent'):''}${nav}</nav><div class="grow"></div><button type="button" class="nav" title="Refresh workspace" id="sync-state">Up to date</button>${button('Ask LifeOS',()=>assistant(ctx),'nav')}</aside>

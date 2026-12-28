@@ -238,14 +238,33 @@ with sync_playwright() as pw:
         see('Local summary')
         click('Close')
         print('Finance, quiet hours, private planning',flush=True)
+        nav('Focus')
+        see('Research, career and study in one place')
+        see('Ready tasks')
+        see('Research pipeline')
+        see('Field notes')
+        nav('Settings')
+        click('Import private profile')
+        profile={'format':'lifeos-profile-1','records':[
+            {'id':'3ec662a5-bb30-4ef8-92fa-c15e375ae164','type':'Project','title':'Field notes','status':'Active','category':'Research'},
+            {'id':'f479d9c1-cc9c-49d3-98f2-d5ec2d0689bd','type':'Task','title':'Private profile task','status':'To do','priority':'High','projectId':'3ec662a5-bb30-4ef8-92fa-c15e375ae164'}
+        ]}
+        page.locator('[name=file]').set_input_files({'name':'profile.json','mimeType':'application/json','buffer':json.dumps(profile).encode()})
+        see('1 new records · 1 existing matches')
+        click('Import new records')
+        page.locator('#canvas').wait_for()
+        nav('Focus')
+        see('Private profile task')
+        assert sum(r['title']=='Field notes' for r in rows.values())==1
+        print('Profile import preview, preserved existing record and focus hub',flush=True)
         for width in [1380,375,320]:
             page.set_viewport_size({'width':width,'height':820})
-            for section in 'Tasks Calendar Projects Academics Research Career Finance Notes Documents Analytics Notifications Settings Overview'.split():
+            for section in 'Focus Tasks Calendar Projects Academics Research Career Finance Notes Documents Analytics Notifications Settings Overview'.split():
                 nav(section)
                 layout(section)
             if width==375:
                 shot('mobile')
-        print('39 page layouts',flush=True)
+        print('42 page layouts',flush=True)
         click('Sign out')
         see('Welcome back')
         page.goto('http://localhost/?callback=1#type=signup&access_token=sample&refresh_token=sample&expires_in=3600')

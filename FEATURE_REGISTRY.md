@@ -14,3 +14,5 @@
 | Notifications | Deadline inbox, seven days of events, dismiss and restore, quiet hours, optional browser alerts | Browser alerts need permission and an open app |
 | Cloud | Verified accounts, approvals, admin directory, per-user isolation, conflict detection and multi-tab refresh | The admin account requires email verification |
 | Assistant | Source selection, local summaries, optional on-device generation, daily planning and drafts | No external model calls or automatic actions |
+| Focus | Cross-area deadline queue, dependency-aware next actions, project progress, research and career pipeline | Derived from private saved records |
+| Profile onboarding | Review and add a profile pack, preserve duplicates, remap links | Local preview; no external AI or public data |
