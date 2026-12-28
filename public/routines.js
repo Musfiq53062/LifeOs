@@ -1,4 +1,5 @@
 import {agenda} from './planner.js'
+import {portfolioSummary} from './research-model.js'
 import {summarize,minor,money} from './finance.js'
 export const offset=(date,days)=>new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10)
 const terminal=['Rejected','Withdrawn','Accepted']
@@ -97,8 +98,8 @@ export function weeklyReview(ctx){
   const fmt=n=>money(n,settings.currency)
   return `<div class="item"><strong class="grow">${month}</strong><div>${esc(fmt(net))}<br><small>${esc(fmt(income))} in · ${esc(fmt(expense))} out</small></div></div>`
  })
- const pipeline=new Map()
- for(const r of rows.filter(r=>r.type==='Paper'))pipeline.set(r.status,(pipeline.get(r.status)||0)+1)
+ const verified=portfolioSummary(rows)
+ const pipeline=new Map([['Verified accepted papers',verified.acceptedCount],['Verified published papers',verified.publishedPaperCount],['Verified published datasets',verified.datasetCount]])
  return `<div class="grid">
  <section class="panel stack"><h2>Weekly review</h2><small>Recurring task occurrences completed on each due date</small>
  <div class="weekplot">${dates.map((d,i)=>`<div><b>${dayCounts[i]}</b><div style="height:${4+65*dayCounts[i]/Math.max(1,...dayCounts)}px"></div><small>${d.slice(5)}</small></div>`).join('')}</div>

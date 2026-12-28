@@ -44,8 +44,41 @@ async function recheck(force=false){
  }
  finally{rechecking=false}
 }
+function completionNotes(values){
+ const notes=[]
+ for(const row of values){const previous=ctx.rows.find(r=>r.id===row.id),note=completionNoteForTask(previous,row,ctx.today)
+  if(note)notes.push({...note,id:crypto.randomUUID()})}
+ return notes
+}
+// Atomically create linked records and update existing ones with their current
+// revisions using the existing all-or-nothing private database RPC.
+async function commitMixed(input){
+ if(!unlocked)throw Error('Administrator session closed.')
+ if(!Array.isArray(input)||input.length<1||input.length>1000)throw Error('Select 1–1,000 changes.')
+ const ids=new Set(),values=input.map(row=>{
+  if(!uuid.test(row.id)||ids.has(row.id.toLowerCase())||row.type==='Document'||row.attachment)throw Error('Invalid or duplicate atomic record.')
+  ids.add(row.id.toLowerCase());const old=ctx.rows.find(r=>r.id===row.id)
+  if(old&&(old.type!==row.type||!db.revisionOf(row.id)))throw Error('Reload the existing record before editing.')
+  return {...row,updatedAt:new Date().toISOString()}
+ })
+ const combined=[...ctx.rows.filter(r=>!ids.has(r.id.toLowerCase())),...values]
+ for(const row of values){assertWorkspaceInput(row);assertStructuredNote(row,combined)}
+ assertImportReferences(values,combined)
+ await db.batch(values.map(row=>encode(row,db.revisionOf(row.id))))
+ if(!unlocked)throw Error('Administrator session closed.')
+ broadcast('changed');refreshDue=true
+ try{
+  const fresh=await db.list(()=>true)
+  if(!unlocked)throw Error('Administrator session closed.')
+  if(fresh){ctx.rows=fresh.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));refreshDue=false;refresh();return values}
+ }catch(error){if(!unlocked||error instanceof db.WorkspaceAccessError)throw error}
+ // Do not retry a committed write merely because a subsequent read failed.
+ ctx.rows=[...values,...ctx.rows.filter(r=>!ids.has(r.id.toLowerCase()))];refresh();syncState('Saved · refresh before editing',true);return values
+}
 async function saveMany(rows){
  if(!unlocked)throw Error('Administrator session closed.')
+ const notes=completionNotes(rows)
+ if(notes.length)return commitMixed([...rows,...notes])
  rows.forEach(assertWorkspaceInput)
  await db.updateMany(rows)
  if(!unlocked)throw Error('Administrator session closed.')
@@ -60,6 +93,15 @@ import * as plan from './planner.js'
 import * as study from './study.js'
 import * as research from './research.js'
 import {isResearchNote} from './research-model.js'
+import * as execution from './execution.js'
+import {isExecutionNote,completionNoteForTask} from './execution-model.js'
+import * as academicCareer from './academic-career.js'
+import {isAcademicCareerNote} from './academic-career-model.js'
+import * as integrations from './integrations.js'
+import {isIntegrationNote} from './integration-model.js'
+import {assertStructuredNote} from './structured-notes.js'
+import {assertImportReferences,uuid} from './validation.js'
+import {encode} from './records.js'
 import * as library from './knowledge.js'
 import * as finance from './finance.js'
 import {overview,preferences,openDeadline} from './home.js'
@@ -75,6 +117,7 @@ const icons={
  Projects:'M2 6h8l2 3h10v11H2z M2 10h20',
  Academics:'M2 9l10-5 10 5-10 5z M6 11v6q6 5 12 0v-6 M22 9v8',
  Research:'M8 3h8 M10 3v7L3 21h18l-7-11V3 M7 15h10',
+ Integrations:'M10 7H6a4 4 0 0 0 0 8h4 M14 7h4a4 4 0 0 1 0 8h-4 M8 11h8',
  Career:'M3 7h18v13H3z M8 7V4h8v3 M3 12q9 4 18 0 M12 13v3',
  Finance:'M20 8H4q-3-1 0-4h15 M3 6v14h18V8 M21 12h-6v4h6',
  Notes:'M4 3h16v12l-6 6H4z M14 21v-6h6 M8 8h8 M8 12h4',
@@ -88,7 +131,7 @@ function icon(d){
 }
 const pages=['Overview','Focus',...Object.keys(icons).filter(p=>!['Overview','Focus'].includes(p))]
 const defaults={name:'',timezone:'Asia/Dhaka',currency:'BDT',theme:'Dark'}
-const ctx={page:'Overview',rows:[],edit,save,saveMany,remove,go,toast,esc,button,action,refresh,latestRows,loadVersion:db.fileVersion,form:(...args)=>editor(ctx,...args)}
+const ctx={page:'Overview',rows:[],edit,save,saveMany,commitMixed,remove,go,toast,esc,button,action,refresh,latestRows,loadVersion:db.fileVersion,loadVersionIndex:db.fileVersionIndex,form:(...args)=>editor(ctx,...args)}
 async function latestRows(){
  if(!unlocked)throw Error('Administrator session closed.')
  const fresh=await db.list(()=>true)
@@ -99,6 +142,9 @@ async function latestRows(){
 }
 function edit(type,row={}){
  if(type==='Note'&&isResearchNote(row))return research.editResearchNote(ctx,row)
+ if(type==='Note'&&isExecutionNote(row))return execution.editExecutionNote(ctx,row)
+ if(type==='Note'&&isAcademicCareerNote(row))return academicCareer.editAcademicCareerNote(ctx,row)
+ if(type==='Note'&&isIntegrationNote(row))return integrations.openIntegrationRecord(ctx,row)
  if(['Task','Event','Project'].includes(type))return plan.editPlan(ctx,type,row)
  if(type==='Document'&&row.id){
    return db.fileVersionIndex(row.id).then(versions=>library.editKnowledge(ctx,type,{...row,versions})).catch(e=>toast(e.message))
@@ -112,6 +158,9 @@ async function save(row){
  const value={...row,id:row.id||crypto.randomUUID(),updatedAt:new Date().toISOString()}
  if(row.id&&!ctx.rows.includes(row)&&!db.revisionOf(row.id))throw Error('This record is no longer available. Refresh to continue.')
  assertWorkspaceInput(value)
+ assertStructuredNote(value,ctx.rows)
+ const transitions=completionNotes([value])
+ if(transitions.length){await commitMixed([value,...transitions]);return value}
  await db.put(value)
  if(!unlocked)throw Error('Administrator session closed.')
  broadcast('changed')
@@ -148,10 +197,12 @@ function search(){
  palette([['Ask LifeOS',()=>assistant(ctx)],...create,...pages.map(p=>['Go to '+p,()=>go(p)]),...ctx.rows.filter(r=>r.type!=='Preferences').map(r=>[r.type+' · '+r.title,()=>edit(r.type,r),[r.notes,r.tags,r.doi,r.authors,r.category,r.date].join(' ')])])
 }
 function content(page){
- if(page==='Focus')return focusPanel(ctx)
- if(['Calendar','Tasks','Projects'].includes(page))return plan.render(ctx)
+ if(page==='Focus')return execution.executionPanel(ctx)+focusPanel(ctx)
+ if(page==='Calendar')return plan.render(ctx)+(integrations.calendarIntegrationPanel?integrations.calendarIntegrationPanel(ctx):'')
+ if(['Tasks','Projects'].includes(page))return plan.render(ctx)
  if(page==='Research')return research.render(ctx)
- if(['Academics','Career'].includes(page))return study.render(ctx)
+ if(['Academics','Career'].includes(page))return academicCareer.renderAcademicCareer(ctx)
+ if(page==='Integrations')return integrations.integrationsPage(ctx)
  if(['Notes','Documents'].includes(page))return library.render(ctx)
  if(page==='Finance')return finance.render(ctx)
  if(page==='Settings')return preferences(ctx)

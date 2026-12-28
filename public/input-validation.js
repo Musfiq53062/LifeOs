@@ -1,5 +1,5 @@
 import {validDate,validTime,safeURL,validFileVersion,uuid} from './validation.js'
-import {isResearchNote,parseResearchNote} from './research-model.js'
+import {assertStructuredNote} from './structured-notes.js'
 
 const types=new Set('Preferences Project Course Assessment Dataset Experiment Paper Application ProfileItem Task Event Note Document Account Budget SavingsGoal Subscription Transaction'.split(' '))
 const present=v=>v!==''&&v!=null
@@ -22,7 +22,7 @@ export function assertWorkspaceInput(row){
    if(present(row.points)&&(!Number.isFinite(Number(row.points))||Number(row.points)<0||Number(row.points)>Number(row.scale)))throw Error('Enter grade points within the selected scale.')
  }
  if(row.type==='Task'&&present(row.minutes)&&(!Number.isInteger(Number(row.minutes))||Number(row.minutes)<0))throw Error('Minutes must be a nonnegative integer.')
- if(isResearchNote(row)&&!parseResearchNote(row))throw Error('Invalid research record metadata. Open Research Mission Control to edit it.')
+ assertStructuredNote(row)
  if(row.attachment&&!validFileVersion(row.attachment))throw Error('Invalid attachment format or size.')
  return row
 }

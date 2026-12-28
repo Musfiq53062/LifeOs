@@ -36,3 +36,11 @@ Do not mark Phase 1 complete until all checks pass. Record failures with reprodu
 - Explicit HTTP 401/403 and rejected token renewal lock current private state, including dialogs and file previews; transient sync errors preserve the session for retry.
 - Stricter field, date, time, reference and file-size/encoding validation is applied to import/restore and ordinary edits. Repeated profile import is additive and skips existing matches. Natural-key duplication across simultaneous remote sessions remains an integration test case.
 - Encrypted export and authenticated additive restore now use a browser-local passphrase. Production owner backup requires a passphrase chosen by the owner; a recovery drill must use an isolated test workspace.
+
+## Phases 2–6 known boundaries
+
+- Native closed-app push/email is not configured; exported calendar alarms depend on the chosen calendar application's permissions and import behavior. No provider credential is present, and calendar changes are manual/reviewed.
+- Calendar and GitHub connectors are bounded, dated snapshots, not continuous live sync. Unsupported calendar recurrence is omitted with review warnings. No external mutations occur.
+- Academic figures marked owner-confirmed are not independently inspected transcripts. CV exports require review; the print/PDF path uses the browser print dialog and no application is automatically submitted.
+- Knowledge search operates on authorized loaded metadata and selected TXT/MD files, not a server full-text index; PDF/Office extraction, autonomous actions and external AI models are not enabled. On-device model support depends on the browser.
+- Offline fallback contains only a generic public document; no private data offline mode is claimed. Browser tests simulate private transport, not exhaustive live third-party integration or cross-browser QA.

@@ -21,3 +21,7 @@ Public sign-ups are disabled in the active Supabase authentication configuration
 ## Phase 1 — Research Mission Control
 
 Research now provides ten views: dashboard, paper manager, dataset registry, literature review, research planner, experiment tracker, result artifacts, manuscript drafts, evidence registry and analytics. Portfolio metrics count distinct, valid evidence-backed records and separate acceptance from publication. New research records reuse the administrator-only Note and relationship tables and the existing revision-controlled save and backup paths. No personal inventory is included in source. The public overview remains static and cannot access these records.
+
+## Phases 2–6 — staged upgrade scope
+
+Personal Execution Engine, Academic & Career OS, private Knowledge Vault/grounded assistant, read-only Integration Control Center and public synthetic research workflow tour are implemented using the established private data model. Background delivery is supported by reviewed calendar alarm export to a compatible calendar application; native closed-app LifeOS push/email and automatic connector sync remain activation/infrastructure work. No external write or model-provider credential is configured. Runtime and API data are not cached in the public offline shell. Production promotion remains a separate owner decision.

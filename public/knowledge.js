@@ -1,4 +1,5 @@
 import {fileFormats as formats,validFileVersion} from './validation.js'
+import {linkedRecords,extractText,provenance,compareVersions,searchIndex,searchRecords} from './knowledge-search.js'
 
 async function readVersion(file, date) {
   const ext = file.name.split('.').pop().toLowerCase()
@@ -58,7 +59,7 @@ export function editKnowledge(ctx, type, row={}) {
   const versions = row.versions || []
   const related = rows.filter(r => r.id !== row.id &&
     ['Note','Document','Task','Course','Application','Paper','Event','Project','Assessment','Dataset','Experiment','ProfileItem'].includes(r.type))
-  const backlinks = row.id ? related.filter(r => references(r, row.id)) : []
+  const traversal = row.id ? linkedRecords(rows,row.id) : []
   const links = related.filter(r=>r.type !== 'Project')
   const projects = related.filter(r=>r.type === 'Project')
   const modal = document.createElement('dialog')
@@ -67,10 +68,12 @@ export function editKnowledge(ctx, type, row={}) {
   modal.innerHTML = `<form class="stack" style="padding:16px;overflow-wrap:anywhere">
     <div class="spread"><h2 id="knowledge-title">${row.id ? 'Edit' : 'New'} ${type.toLowerCase()}</h2>
       <button type="button" data-close>Close</button></div>
+    ${traversal.length ? `<details><summary>Related records and backlinks (${traversal.length})</summary><ul>${traversal.map(({row:r,depth})=>`<li><button type="button" data-linked-open="${esc(r.id)}">${esc(r.type)} · ${esc(r.title)}</button> (distance ${depth})</li>`).join('')}</ul></details>`:''}
     <label>Title<input name="title" required maxlength="250" autofocus value="${esc(row.title || '')}"></label>
     ${note ? '' : `<label>${versions.length ? 'Upload next version' : 'File'} · 5 MiB maximum
       <input name="upload" type="file" accept="${Object.keys(formats).map(x=>'.'+x).join(',')}" ${versions.length?'':'required'}></label>
       <small class="muted">PDF, DOCX, XLSX, PPTX, TXT, MD, JPG, PNG, GIF or WebP</small>
+      ${versions.length>1?`<div class="row"><label>Compare from<select name="fromVersion">${versions.map(v=>`<option value="${esc(v.version)}">v${esc(v.version)}</option>`).join('')}</select></label><label>Compare to<select name="toVersion">${versions.map(v=>`<option value="${esc(v.version)}">v${esc(v.version)}</option>`).join('')}</select></label><button type="button" data-compare>Compare versions</button></div><pre data-comparison style="white-space:pre-wrap"></pre>`:''}
       ${versions.map(v=>`<details data-version="${esc(v.version)}">
         <summary>v${esc(v.version)} · ${esc(v.name)} · ${esc(v.date)} · ${Math.ceil(v.size/1024)} KiB</summary>
         <div class="stack" data-version-body aria-live="polite"></div>
@@ -103,8 +106,22 @@ export function editKnowledge(ctx, type, row={}) {
       try{
         const version=await ctx.loadVersion(row.id,Number(details.dataset.version))
         if(!validFileVersion(version))throw Error('This file has an invalid format or size.')
-        body.innerHTML=preview(version,esc)+
+        const meta=await provenance(version)
+        body.innerHTML=`<small>SHA-256 (computed from loaded bytes): ${esc(meta.sha256)} · ${esc(meta.size)} bytes</small>`+preview(version,esc)+
           `<a download="${esc(version.name)}" href="${esc(version.data)}">Download version ${esc(version.version)}</a>`
+        const text=extractText(version)
+        if(text!==null){
+          const search=document.createElement('input');search.type='search';search.placeholder='Search this loaded text file';search.setAttribute('aria-label','Search loaded text file')
+          const matches=document.createElement('pre');matches.style.whiteSpace='pre-wrap'
+          search.oninput=()=>{
+            const query=search.value.trim().toLowerCase()
+            if(!query){matches.textContent='';return}
+            const lines=text.split('\n');const found=[]
+            lines.forEach((line,i)=>{if(line.toLowerCase().includes(query))found.push((i+1)+': '+line.slice(0,600))})
+            matches.textContent=found.length?found.slice(0,50).join('\n')+'\n'+found.length+' matching lines (first 50 shown)':'No matching lines.'
+          }
+          body.append(search,matches)
+        }
         loaded=true
       }catch(error){
         body.textContent=error.message+' '
@@ -114,6 +131,16 @@ export function editKnowledge(ctx, type, row={}) {
       }finally{loading=false}
     }
     details.addEventListener('toggle',load)
+  }
+  const compare=modal.querySelector('[data-compare]')
+  if(compare)compare.onclick=async()=>{
+    const out=modal.querySelector('[data-comparison]');compare.disabled=true;out.textContent='Loading selected versions…'
+    try{
+      const [a,b]=await Promise.all([ctx.loadVersion(row.id,Number(fields.fromVersion.value)),ctx.loadVersion(row.id,Number(fields.toVersion.value))])
+      const r=await compareVersions(a,b)
+      out.textContent=`v${r.before.version} · ${r.before.sha256}\nv${r.after.version} · ${r.after.sha256}\n${r.identical?'Identical bytes':'Different bytes'}`+
+        (r.textChanges?`\nChanged line range begins at ${r.textChanges.startLine}; removed ${r.textChanges.removedCount}, added ${r.textChanges.addedCount} (first 50 each)\n− ${r.textChanges.removed.join('\n− ')}\n+ ${r.textChanges.added.join('\n+ ')}`:'\nText comparison supports UTF-8 TXT and MD only.')
+    }catch(e){out.textContent='Comparison unavailable. '+e.message}finally{compare.disabled=false}
   }
   let current = row
   let dirty = !row.id
@@ -197,6 +224,12 @@ export function editKnowledge(ctx, type, row={}) {
   modal.oncancel = e => { e.preventDefault(); finish('close') }
   modal.querySelector('[data-close]').onclick = ()=>finish('close')
   const del = modal.querySelector('[data-delete]')
+  for(const b of modal.querySelectorAll('[data-linked-open]'))b.onclick=async()=>{
+    const target=rows.find(r=>r.id===b.dataset.linkedOpen)
+    if(!target)return
+    await finish('close')
+    if(!modal.open)ctx.edit(target.type,target)
+  }
   if (del) del.onclick = ()=>finish('delete')
   paint()
   modal.showModal()
@@ -205,15 +238,20 @@ export function editKnowledge(ctx, type, row={}) {
 export function render(ctx) {
   const {page,rows,button,esc} = ctx
   const type = page==='Documents'?'Document':'Note'
-  const entries = rows.filter(r=>r.type===type).sort((a,b)=>(b.date||'').localeCompare(a.date||''))
+  const index=searchIndex(rows.filter(r=>r.type===type))
+  const entries=searchRecords(index).map(x=>x.row)
+  const folders=[...new Set(entries.map(r=>r.folder).filter(Boolean))].sort(),tags=[...new Set(entries.flatMap(r=>String(r.tags||'').split(',').map(t=>t.trim()).filter(Boolean)))].sort()
   return `<div class="stack">
+    <section class="panel"><h2>Knowledge vault</h2><p class="muted">Private notes, linked sources and document versions.</p></section>
     <div class="row"><input class="grow" type="search" data-library-filter aria-label="Filter ${page}" placeholder="Find by title, folder, tag or text">
     ${button(type==='Note'?'New note':'Upload',()=>editKnowledge(ctx,type),'primary')}</div>
+    <div class="row"><label>Folder<select data-library-folder><option value="">All folders</option>${folders.map(f=>`<option>${esc(f)}</option>`).join('')}</select></label><label>Tag<select data-library-tag><option value="">All tags</option>${tags.map(t=>`<option>${esc(t)}</option>`).join('')}</select></label></div>
+    <small class="muted">Private metadata and note search. File bodies are loaded only for selected versions; TXT and MD have safe text previews. PDF and Office files are downloadable, not text-indexed.</small>
     <div class="panel" data-library-list>
     ${entries.map(r=>{
       const linked = rows.filter(t=>references(r,t.id)||references(t,r.id))
       const meta = [r.folder,r.tags,r.date,r.filename].filter(Boolean).join(' · ')
-      return `<section data-entry style="padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere">
+      return `<section data-entry data-folder="${esc(r.folder||'')}" data-tags="${esc(r.tags||'')}" style="padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere">
         ${button(r.title,()=>ctx.edit(type,r))}
         <small class="muted">${esc(meta)}</small>
         <p>${esc((r.notes||'').slice(0,140))}</p>
@@ -226,10 +264,12 @@ export function render(ctx) {
 }
 
 if (typeof document !== 'undefined') document.addEventListener('input', e=>{
-  if (!e.target.matches('[data-library-filter]')) return
-  const query = e.target.value.trim().toLowerCase()
-  const list = document.querySelector('[data-library-list]')
-  for (const element of list.querySelectorAll('[data-entry]'))
-    element.hidden = !element.textContent.toLowerCase().includes(query)
-  list.querySelector('.empty').hidden = Boolean(list.querySelector('[data-entry]:not([hidden])'))
+  if(!e.target.matches('[data-library-filter],[data-library-folder],[data-library-tag]'))return
+  const query=document.querySelector('[data-library-filter]').value.trim()
+  const folder=document.querySelector('[data-library-folder]').value,tag=document.querySelector('[data-library-tag]').value
+  const list=document.querySelector('[data-library-list]')
+  const items=[...list.querySelectorAll('[data-entry]')].map((element,id)=>({id:String(id),type:'Library',title:element.querySelector('button')?.textContent||'',notes:element.textContent,folder:element.dataset.folder,tags:element.dataset.tags,element}))
+  const matches=new Set(searchRecords(searchIndex(items),{query,folder,tag}).map(x=>x.row.id))
+  for(const r of items)r.element.hidden=!matches.has(r.id)
+  list.querySelector('.empty').hidden=Boolean(list.querySelector('[data-entry]:not([hidden])'))
 })

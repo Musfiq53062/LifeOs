@@ -18,3 +18,9 @@
 | Profile onboarding | Strictly validate and review a profile pack, preserve existing records, remap links | Local preview; no external AI or public data |
 
 - Research Mission Control: linked evidence, verified portfolio counters, literature screening, research questions and hypotheses, reproducible run configurations, metric/table/figure results, manuscript checklist and LaTeX/BibTeX downloads. New metadata is stored privately in versioned research notes; ordinary research records remain accessible as working inventory.
+
+- Execution Engine: capture, explainable priority, capacity planning, timestamped status transitions, in-app rules and private calendar alarm export.
+- Academic & Career OS: confirmed CGPA, degree/study milestones, checked opportunity and requirement evidence, traceable reviewed CV export (DOCX/TXT/LaTeX/print PDF), interview tracking.
+- Knowledge Vault: metadata and selected text search, file fingerprints, version comparison, linked sources, opt-in browser-local model and draft-only actions.
+- Integration center: reviewed ICS and GitHub snapshots, explicit local copy, public-link handoff and redacted diagnostics.
+- Public tour: synthetic evidence workflow, responsive feature tour and public-only optional offline fallback.

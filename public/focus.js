@@ -1,3 +1,4 @@
+import {parseResearchNote} from './research-model.js'
 // A cross-area command center, derived solely from the signed-in workspace.
 const activeApplications=new Set(['Saved','Applied','Interview','Offer'])
 const openPapers=new Set(['Idea','Draft','Reading','Reviewed','Submitted'])
@@ -7,6 +8,18 @@ const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value
 const isDone=r=>r?.status==='Done'
 const taskOrder=(a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||(priority[a.priority]??3)-(priority[b.priority]??3)||a.title.localeCompare(b.title)
 
+// Free-form results notes (including 'pending' or 'verified') never establish a completed empirical run.
+export function experimentLifecycle(rows){
+ const metadata=rows.map(r=>({record:r,parsed:parseResearchNote(r,rows)})).filter(x=>x.parsed)
+ return new Map(rows.filter(r=>r.type==='Experiment').map(experiment=>{
+  const related=metadata.filter(x=>x.parsed.linkedIds.includes(experiment.id)),runs=related.filter(x=>x.parsed.kind==='Experiment run').sort((a,b)=>String(b.record.updatedAt||b.parsed.fields.endedOn||b.parsed.fields.startedOn||'').localeCompare(String(a.record.updatedAt||a.parsed.fields.endedOn||a.parsed.fields.startedOn||'')))
+  const latest=runs[0]?.parsed.fields
+  if(!latest)return [experiment.id,'Lifecycle not recorded']
+  if(latest.status!=='Completed')return [experiment.id,latest.status+' · '+latest.scope]
+  const hasResult=related.some(x=>x.parsed.kind==='Result'&&x.parsed.fields.status==='Verified'&&x.parsed.fields.scope===latest.scope)
+  return [experiment.id,hasResult?'Evidence recorded':'Completed run · result evidence pending']
+ }))
+}
 export function focusSummary(rows,today){
  const byId=new Map(rows.map(r=>[r.id,r]))
  const open=rows.filter(r=>r.type==='Task'&&!isDone(r))
@@ -33,10 +46,11 @@ export function focusSummary(rows,today){
   return {record,done:tasks.filter(isDone).length,total:tasks.length,next:ready.find(t=>t.projectId===record.id),blocked:blocked.filter(t=>t.projectId===record.id).length}
  }).sort((a,b)=>(a.next?0:1)-(b.next?0:1)||a.record.title.localeCompare(b.record.title))
  const papers=rows.filter(r=>r.type==='Paper'&&openPapers.has(r.status))
- const experiments=rows.filter(r=>r.type==='Experiment'&&!String(r.results||'').trim())
+ const lifecycle=experimentLifecycle(rows)
+ const experiments=rows.filter(r=>r.type==='Experiment'&&lifecycle.get(r.id)!=='Evidence recorded')
  const applications=rows.filter(r=>r.type==='Application'&&activeApplications.has(r.status))
  const assessments=rows.filter(r=>r.type==='Assessment'&&!['Submitted','Graded'].includes(r.status)).sort(taskOrder)
- return {deadline,ready,blocked,projects,papers,experiments,applications,assessments}
+ return {deadline,ready,blocked,projects,papers,experiments,lifecycle,applications,assessments}
 }
 
 export function focusPanel(ctx,compact=false){
@@ -54,7 +68,7 @@ export function focusPanel(ctx,compact=false){
  ${panel('Blocked tasks',s.blocked.slice(0,8).map(r=>row(r,'Waiting for dependency')).join('')||empty('No blocked tasks.'),'Tasks')}
  ${panel('Active projects',projectList||empty('Mark a project Active to track its next action.'),'Projects')}
  </div><div class="stack">
- ${panel('Research pipeline',s.papers.slice(0,8).map(r=>row(r,'Paper · '+r.status)).join('')+s.experiments.slice(0,6).map(r=>row(r,'Experiment · Results not recorded')).join('')||empty('No unfinished research records.'),'Research')}
+ ${panel('Research pipeline',s.papers.slice(0,8).map(r=>row(r,'Paper · '+r.status)).join('')+s.experiments.slice(0,6).map(r=>row(r,'Experiment · '+s.lifecycle.get(r.id))).join('')||empty('No unfinished research records.'),'Research')}
  ${panel('Career opportunities',s.applications.slice(0,8).map(r=>row(r,[r.organization,r.status,r.followup?'Follow-up '+r.followup:''].filter(Boolean).join(' · '))).join('')||empty('No active applications.'),'Career')}
  ${panel('Academic assessments',s.assessments.slice(0,8).map(r=>row(r,[r.kind,r.status,r.date].filter(Boolean).join(' · '))).join('')||empty('No upcoming assessments.'),'Academics')}
  </div></div>`

@@ -116,6 +116,9 @@ with sync_playwright() as pw:
         see('Public view · Read only')
         assert page.locator('#canvas').count()==0
         assert not backend_calls
+        page.get_by_role('tab',name='Verify',exact=False).click();see('No verified results')
+        page.get_by_role('tab',name='Verify',exact=False).press('End');see('No publication claim')
+        assert not backend_calls
         assert page.get_by_role('button',name='Create account').count()==0
         for width in [1380,375,320]:
             page.set_viewport_size({'width':width,'height':810})
@@ -328,6 +331,26 @@ with sync_playwright() as pw:
         see('Ready tasks')
         see('Research pipeline')
         see('Field notes')
+        click('Completion history');see('Completed · Review work')
+        click('Inbox');click('Capture item');fill('title','Captured workflow task');fill('body','A reviewed action');click('Save');closed()
+        page.locator('article').filter(has_text='Captured workflow task').get_by_role('button',name='Convert to Task',exact=True).click();click('Save');closed();see('Converted')
+        assert sum(r['title']=='Captured workflow task' and r['record_type']=='Task' for r in rows.values())==1
+        click('Today');click('Set capacity');fill('minutes','180');click('Save');closed();see('180 min capacity')
+        click('Reminder rules');click('New reminder rule');fill('title','Private fixture reminder')
+        target=next(k for k,v in rows.items() if v['record_type']=='Task' and v['title']=='Captured workflow task')
+        page.locator('dialog[open] [name=link]').select_option(target);click('Save');closed();see('Private fixture reminder')
+        with page.expect_download() as reminders:
+            click('Export calendar alarms')
+        alarm_text=Path(reminders.value.path()).read_text();assert 'BEGIN:VALARM' in alarm_text and 'Captured workflow task' not in alarm_text
+        nav('Academics');click('+ Add transcript');fill('title','Owner-confirmed fixture CGPA');fill('institution','Example University');fill('program','Example degree');fill('asOf','2025-01-01');fill('cgpa','3.8');fill('scale','4')
+        page.locator('dialog[open] [name=verification]').select_option('Owner confirmed');fill('confirmedOn','2025-01-01');click('Save');closed();see('Owner-confirmed fixture CGPA');see('3.8 / 4')
+        nav('Integrations');see('Integration control center');click('Import .ics snapshot');fill('source','Synthetic calendar');fill('start','2025-01-01');fill('end','2025-01-07')
+        ics='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:fixture-event\r\nSUMMARY:Read-only source event\r\nDTSTART:20250102T090000Z\r\nDTEND:20250102T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'
+        page.locator('dialog[open] [name=file]').set_input_files({'name':'fixture.ics','mimeType':'text/calendar','buffer':ics.encode()})
+        click('Preview calendar');see('Private import preview');see('Read-only source event');click('Save this private snapshot');closed();see('Calendar snapshot · Synthetic calendar')
+        assert not any(r['record_type']=='Event' and r['title']=='Read-only source event' for r in rows.values())
+        nav('Notes');see('Knowledge vault');
+        print('Execution inbox, atomic conversion, task completion history, capacity, calendar alarms, transcript, private integration preview, knowledge vault',flush=True)
         nav('Settings')
         click('Import private profile')
         profile={'format':'lifeos-profile-1','records':[
@@ -348,12 +371,12 @@ with sync_playwright() as pw:
         print('Profile import preview, preserved existing record and focus hub',flush=True)
         for width in [1380,375,320]:
             page.set_viewport_size({'width':width,'height':820})
-            for section in 'Focus Tasks Calendar Projects Academics Research Career Finance Notes Documents Analytics Notifications Settings Overview'.split():
+            for section in 'Focus Tasks Calendar Projects Academics Research Career Finance Notes Documents Analytics Notifications Settings Integrations Overview'.split():
                 nav(section)
                 layout(section)
             if width==375:
                 shot('mobile')
-        print('42 page layouts',flush=True)
+        print('45 page layouts',flush=True)
         page.set_viewport_size({'width':1380,'height':860})
         page.locator('#sync-state').wait_for(state='visible')
         forced_access_error['status']=503
