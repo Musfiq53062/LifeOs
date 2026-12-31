@@ -1,3 +1,4 @@
+import {safeURL} from './validation.js'
 import {scholarshipPanel,resumeDialog,printText} from './portfolio.js'
 const groups = {
   Academics: ['Course', 'Assessment'],
@@ -79,7 +80,14 @@ function fields(rows, type) {
   return [...details[type], link(rows, 'Project', 'projectId', 'Project')]
 }
 
+export function safeSource(value){
+  return safeURL(value)?new URL(value).href:''
+}
 export function validateStudy(row, rows) {
+  if(row.url&&!safeSource(row.url))return 'Use a public HTTP or HTTPS address without embedded credentials.'
+  if(row.type==='Dataset'&&row.url&&rows.some(r=>r.type==='Dataset'&&r.id!==row.id&&
+      safeSource(r.url)===safeSource(row.url)&&String(r.version||'').trim()===String(row.version||'').trim()&&
+      r.title.trim().toLowerCase()===row.title.trim().toLowerCase()))return 'This dataset version is already saved.'
   if (row.type === 'Course' && Number(row.points) > Number(row.scale))
     return 'Grade points exceed the selected scale.'
   if (row.type === 'Paper' && row.doi) {
@@ -180,12 +188,15 @@ function record(ctx, row, byId) {
   const details = [row.kind || labels[row.type], row.organization, row.authors,
     row.venue, row.year, row.semester, row.schedule, row.grade, row.version,
     byId.get(row.courseId)?.title, byId.get(row.datasetId)?.title,
-    byId.get(row.projectId)?.title, row.date]
+    byId.get(row.projectId)?.title, row.date, row.license,
+    row.interview&&'Interview '+row.interview,row.followup&&'Follow up '+row.followup]
   if (row.type === 'Course') {
     details.push(row.credits + ' credits')
     if (filled(row.points)) details.push(row.points + ' / ' + row.scale)
   }
   const actions = [button('Edit', () => editStudy(ctx, row.type, row))]
+  const source=safeSource(row.url)
+  if(source)actions.push(`<a class="source" href="${esc(source)}" target="_blank" rel="noopener noreferrer">Source ↗</a>`)
   if (row.type === 'Paper') {
     actions.push(button('BibTeX', () => exportBib([row])))
     if (row.doi) actions.push(`<a href="https://doi.org/${encodeURIComponent(row.doi).replace(/%2F/g,'/')}" target="_blank" rel="noopener noreferrer">Check DOI</a>`)
@@ -201,10 +212,12 @@ function record(ctx, row, byId) {
       projectId: row.projectId, applicationId: row.id
     })))
   }
-  return `<div class="item" style="flex-wrap:wrap">
+  return `<div class="item" data-study-row="${esc(row.id)}">
     <div class="grow" style="min-width:0;overflow-wrap:anywhere">
       <strong>${esc(row.title)}</strong>
       <div class="muted">${esc(details.filter(filled).join(' · '))}</div>
+      ${row.tags?'<small>'+esc(row.tags)+'</small>':''}
+      ${row.notes||row.abstract?'<details class="study-notes"><summary>Read details</summary><p>'+esc([row.abstract,row.notes].filter(Boolean).join('\n\n'))+'</p></details>':''}
     </div>
     ${row.kind==='CV version'&&row.notes?button('Print CV',()=>printText(row.notes)):''}
     ${row.status ? '<span class="pill">' + esc(row.status) + '</span>' : ''}
@@ -213,6 +226,48 @@ function record(ctx, row, byId) {
 }
 
 const selected = {}
+const searches={}
+export function matchesStudy(row,query,status=''){
+  if(status&&row.status!==status)return false
+  const text=[row.title,row.notes,row.abstract,row.organization,row.authors,row.doi,row.tags,row.category,
+    row.venue,row.year,row.team,row.url,row.status,row.kind,row.semester,row.institution,row.version,row.license,
+    row.method,row.hypothesis,row.results,row.program,row.date,row.interview,row.followup].join(' ').toLowerCase().normalize()
+  return query.trim().toLowerCase().normalize().split(/\s+/).every(t=>text.includes(t))
+}
+export function bindFilters(ctx){
+  const filter=document.querySelector('[data-study-search]')
+  if(!filter)return
+  const {page,rows}=ctx
+  const byId=new Map(rows.map(r=>[r.id,r]))
+  const elements=[...document.querySelectorAll('[data-study-row]')]
+  const status=document.querySelector('[data-study-status]')
+  const counter=document.querySelector('[data-study-count]')
+  const reset=document.querySelector('[data-study-reset]')
+  function update(){
+    const state=searches[filter.dataset.studySearch||page]={q:filter.value,status:status?.value||''}
+    let count=0
+    for(const node of elements){
+      node.hidden=!matchesStudy(byId.get(node.dataset.studyRow),state.q,state.status)
+      if(!node.hidden)count++
+    }
+    reset.hidden=!state.q&&!state.status
+    counter.textContent=reset.hidden?'':count?count+' of '+elements.length+' shown':'No matches. Try a different search or status.'
+  }
+  filter.oninput=update
+  if(status)status.onchange=update
+  reset.onclick=()=>{filter.value='';if(status)status.value='';update();filter.focus()}
+  update()
+}
+export function filters(ctx,visible,key=ctx.page){
+  if(!visible.length)return ''
+  const state=searches[key]||{}
+  const statuses=[...new Set(visible.map(r=>r.status).filter(Boolean))].sort()
+  return `<div class="filter-bar">
+    <input data-study-search="${ctx.esc(key)}" type="search" aria-label="Search ${ctx.page}" placeholder="${ctx.page==='Research'?'Title, author, DOI or tag':'Search these records'}" value="${ctx.esc(state.q||'')}">
+    ${statuses.length?'<select aria-label="Filter by status" data-study-status><option value="">All statuses</option>'+statuses.map(s=>'<option '+(s===state.status?'selected':'')+'>'+ctx.esc(s)+'</option>').join('')+'</select>':''}
+    <button type="button" data-study-reset hidden>Clear filters</button>
+  </div><div class="small muted" role="status" data-study-count></div>`
+}
 const introductions = {
   Academics: ['Track your courses and assessments', 'Add a course with its credits and grade scale. Leave grade points blank until results arrive.'],
   Career: ['Keep your applications together', 'Save a role and its deadline, then schedule an interview or follow-up from the application.'],
@@ -226,7 +281,7 @@ export function render(ctx) {
   const all = rows.filter(r => types.includes(r.type))
   const papers = all.filter(r => r.type === 'Paper')
   const actions = types.map((type, i) => button('+ Add ' + labels[type],
-    () => { selected[page] = ''; editStudy(ctx, type) }, i ? '' : 'primary'))
+    () => { selected[page] = ''; delete searches[page]; editStudy(ctx, type) }, i ? '' : 'primary'))
   if(page==='Career')actions.push(button('Build a CV',()=>resumeDialog(ctx)))
   if (page === 'Research') {
     actions.push(button('Import BibTeX', () => importBib(ctx)))
@@ -238,11 +293,12 @@ export function render(ctx) {
     const label = type === 'ProfileItem' ? 'Profile' : type ? type + 's' : 'All'
     return button(label + ' · ' + count, () => {
       selected[page] = type
+      delete searches[page]
       refresh()
     }, type === filter ? 'primary' : '')
   })
-  const list = all.filter(r => !filter || r.type === filter)
-    .sort((a, b) => (a.date || '~').localeCompare(b.date || '~') || a.title.localeCompare(b.title))
+  const visible=all.filter(r=>!filter||r.type===filter)
+  const list = visible.sort((a, b) => (a.date || '~').localeCompare(b.date || '~') || a.title.localeCompare(b.title))
     .map(r => record(ctx, r, byId)).join('')
   const [heading, hint] = introductions[page]
   const header = page === 'Academics' ? academicHeader(all.filter(r => r.type === 'Course'))+scholarshipPanel(ctx,academicSummary(all.filter(r=>r.type==='Course'))) : ''
@@ -252,6 +308,7 @@ export function render(ctx) {
     ${header}
     <section class="panel">
       ${all.length ? '<div class="row" style="flex-wrap:wrap">' + tabs.join('') + '</div>' : ''}
+      ${filters(ctx,visible)}
       ${list || '<div class="empty">' + empty + '</div>'}
     </section>
   </div>`

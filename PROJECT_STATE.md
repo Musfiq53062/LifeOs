@@ -1,5 +1,11 @@
 # Release state
 
+## 31 December 2026 · Workspace review
+
+The [product review](docs/REVIEW.md) covers the week planner, multiword search, account and inventory views, evidence-aware analytics, linked calendar appointments, draft protection and export consistency checks. This update retains administrator-only access and existing Supabase storage. The browser checks use synthetic identities and simulated transport. Live recovery delivery and private cross-device checks remain open in [BUGS.md](BUGS.md).
+
+## Earlier releases
+
 ## 27 December 2026
 
 LifeOS is a native ES module web application served from the existing Vercel project. The client and browser connection policy target the replacement Supabase workspace. The previous project was preserved. Production uses the live domain for email confirmations and password recovery.

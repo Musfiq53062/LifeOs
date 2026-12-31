@@ -20,7 +20,7 @@ export async function manage(){
       <td>${esc(row.status)}</td></tr>`
   }
   modal.innerHTML=`<div class="stack">${header}
-    <div class="spread"><strong>${rows.length} accounts · Administrator-only private workspace</strong>${button('Refresh',manage,'link')}</div>
+    <div class="spread"><strong>${rows.length} account${rows.length===1?'':'s'} · Administrator-only private workspace</strong>${button('Refresh',manage,'link')}</div>
     <div class="row"><input class="grow" type="search" placeholder="Find an email" aria-label="Find an email">
       <select aria-label="Access status"><option value="">All accounts</option><option value="admin">Administrator</option><option value="visitor">Visitor</option></select></div>
     <div class="account-table"><table aria-label="User accounts">

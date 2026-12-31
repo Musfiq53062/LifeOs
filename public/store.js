@@ -17,6 +17,7 @@ try{
 }
 let versions=new Map()
 let writing=0, generation=0, sessionEpoch=0
+export const hasAuthCallback=()=>Boolean(readAuthRedirect(location.hash))
 export const busy=()=>writing>0
 export function accountId(){return session?.id}
 export function clearSession(){try{keep(null)}catch{}versions.clear();generation++}

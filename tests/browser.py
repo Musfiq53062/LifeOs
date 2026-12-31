@@ -1,7 +1,7 @@
 """Exercise the static release with a simulated transport. No network or personal data."""
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright
@@ -11,6 +11,7 @@ member = dict(user_id='test', is_admin=True, email='owner@example.invalid',
               verified=True, status='approved', requested_at='2026-01-01')
 rows, files, errors, backend_calls = {}, {}, [], []
 forced_access_error = {"status":None}
+simulate_revision_change = False
 headers = {h['key']: h['value'] for h in json.load(open('vercel.json'))['headers'][0]['headers']}
 backend = headers['Content-Security-Policy'].split("connect-src 'self' ")[1].split(';')[0]
 
@@ -56,13 +57,17 @@ def transport(route):
         elif name == 'user':
             out = dict(id=member['user_id'],email=member['email'],email_confirmed_at=member['requested_at'])
         elif name == 'token':
-            out = dict(access_token='test',refresh_token='test',user={'email':member['email'],'id':'test'},expires_in=3600)
+            out = dict(access_token='test',refresh_token='test',user={'email':member['email'],'id':member['user_id']},expires_in=3600)
         elif name in ['access_requests','users']:
             out = [member]
         elif name == 'import_owner_records':
             out = 0
         elif name == 'workspace_feed':
-            out = list(rows.values())
+            offset=int(query.get('offset',[0])[0])
+            limit=int(query.get('limit',[100])[0])
+            out = list(rows.values())[offset:offset+limit]
+            if simulate_revision_change and out and query.get('select')==['id,revision']:
+                out[0]={**out[0],'revision':out[0]['revision']+1}
         elif name == 'save_workspace_record':
             out = save(body['payload'])
         elif name == 'save_workspace_batch':
@@ -89,7 +94,9 @@ with sync_playwright() as pw:
     page.set_default_timeout(8000)
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('console',lambda m:errors.append(m.text[:155]) if m.type=='error' and not (forced_access_error['status'] and 'Failed to load resource' in m.text) else None)
-    page.on('dialog',lambda d:d.accept())
+    def accept_dialog(dialog):
+        dialog.accept()
+    page.on('dialog',accept_dialog)
     page.route('**/*',transport)
     def click(name):
         page.get_by_role('button',name=name,exact=True).first.click()
@@ -133,7 +140,25 @@ with sync_playwright() as pw:
         page.locator('#canvas').wait_for()
         print('Read-only visitor, no backend requests, admin sign-in',flush=True)
         page.set_viewport_size({'width':1380,'height':860})
+        assert page.locator('.week-strip button').count()==7
+        page.locator('.day-button').nth(1).click()
         click('＋ Add task')
+        tomorrow=page.locator('dialog[open] [name=date]').input_value()
+        fill('title','Unsaved task')
+        page.remove_listener('dialog',accept_dialog)
+        page.once('dialog',lambda d:d.dismiss())
+        page.keyboard.press('Escape')
+        assert page.locator('dialog[open] [name=title]').input_value()=='Unsaved task'
+        page.on('dialog',accept_dialog)
+        click('Cancel')
+        assert not rows
+        page.keyboard.press('n')
+        assert page.locator('dialog[open] [name=date]').input_value()==tomorrow
+        click('Cancel')
+        page.locator('.day-button').first.click()
+        click('＋ Add task')
+        today=page.locator('dialog[open] [name=date]').input_value()
+        assert (datetime.fromisoformat(tomorrow)-datetime.fromisoformat(today))==timedelta(days=1)
         fill('title','Review work')
         click('Save')
         closed()
@@ -180,6 +205,13 @@ with sync_playwright() as pw:
         click('Create encrypted backup')
         see('The passphrases do not match.')
         fill('confirmation','synthetic test phrase')
+        simulate_revision_change=True
+        click('Create encrypted backup')
+        see('Workspace changed during export')
+        assert page.locator('dialog[open] [name=passphrase]').input_value()==''
+        simulate_revision_change=False
+        fill('passphrase','synthetic test phrase')
+        fill('confirmation','synthetic test phrase')
         with page.expect_download() as download:
             click('Create encrypted backup')
         backup_text=Path(download.value.path()).read_text()
@@ -219,8 +251,27 @@ with sync_playwright() as pw:
         nav('Overview')
         shot('light')
         print('Encrypted backup, mismatch/wrong-key rejection, additive document restore, repeat-safe preview',flush=True)
+        click('＋ Add task')
+        fill('title','Daily practice')
+        page.select_option('[name=repeat]','Daily')
+        click('Save')
+        closed()
+        click('Complete Daily practice')
+        see('2 of 2 tasks complete')
+        page.reload()
+        see('2 of 2 tasks complete')
+        page.locator('.day-button').nth(1).click()
+        page.get_by_role('button',name='Complete Daily practice',exact=True).wait_for()
+        page.locator('.day-button').first.click()
+        click('Account settings')
+        see('Email verified')
+        see('Signed-in account')
+        nav('Analytics')
+        see('Workspace records')
+        assert page.locator('.inventory .pill').inner_text()==str(len(rows))+' total'
+        print('Week plans, recurrence persistence, inventory, account status',flush=True)
         nav('Users')
-        see('1 accounts')
+        see('1 account · Administrator-only private workspace')
         click('Close')
         def save_record(label,title,extra=None):
             click(label)
@@ -231,6 +282,12 @@ with sync_playwright() as pw:
             closed()
         nav('Projects')
         save_record('+ New project','Field notes')
+        nav('Overview')
+        see('Suggested next steps')
+        click('Plan a task')
+        assert page.locator('dialog[open] [name=projectId] option:checked').inner_text()=='Field notes'
+        click('Cancel')
+        nav('Projects')
         save_record('+ Milestone','Review first draft')
         nav('Calendar')
         save_record('+ New event','Planning meeting')
@@ -260,11 +317,27 @@ with sync_playwright() as pw:
         click('Save');closed()
         click('Add paper');fill('title','Unverified accepted paper');fill('venue','Example Conference')
         page.locator('dialog[open] [name=status]').select_option('Accepted');click('Save');closed()
+        lookup=page.get_by_label('Search Research',exact=True)
+        lookup.fill('first example')
+        assert page.locator('[data-study-row]:visible').count()==1
+        page.get_by_label('Filter by status').select_option(label='Accepted')
+        lookup.fill('absent')
+        see('No matches. Try a different search or status.')
+        click('Clear filters')
+        assert page.locator('[data-study-row]:visible').count()==2
+        shot('research')
         click('Dashboard')
         assert page.locator('.research-stats section').filter(has_text='Accepted papers').locator('.research-figure').inner_text()=='01'
         assert page.locator('.research-stats section').filter(has_text='Example Conference').locator('.research-figure').inner_text()=='01'
         see('Owner-confirmed (not independently verified)')
         click('Dataset Registry');click('Add dataset');fill('title','Example published dataset');fill('version','1');fill('license','CC BY 4.0');fill('url','https://example.org/dataset');click('Save');closed()
+        lookup.fill('published dataset')
+        assert page.locator('[data-study-row]:visible').count()==1
+        click('Paper Manager')
+        assert lookup.input_value()==''
+        click('Dataset Registry')
+        assert lookup.input_value()=='published dataset'
+        click('Clear filters')
         page.locator('article').filter(has_text='Example published dataset').get_by_role('button',name='Register evidence',exact=True).click()
         fill('doi','10.1234/example');fill('publicationDate','2025-01-01');fill('recordCount','100');fill('variableCount','3')
         click('Save');closed();click('Dashboard')
@@ -313,6 +386,14 @@ with sync_playwright() as pw:
         click('Save')
         closed()
         see('BDT 87.04')
+        nav('Overview')
+        click('Search workspace')
+        assert page.locator('#matches button').count()>40
+        page.locator('#modal input').fill('expense books')
+        page.keyboard.press('ArrowDown')
+        page.keyboard.press('Enter')
+        page.locator('details.located[open]').wait_for()
+        assert 'Cost' in page.locator('details.located').inner_text()
         nav('Notifications')
         click('Reminder settings')
         fill('start','21:00')
@@ -372,6 +453,18 @@ with sync_playwright() as pw:
         see('Private profile task')
         assert sum(r['title']=='Field notes' for r in rows.values())==1
         print('Profile import preview, preserved existing record and focus hub',flush=True)
+        nav('Analytics')
+        assert page.locator('.inventory .pill').inner_text()==str(len(rows))+' total'
+        assert sum(int(n) for n in page.locator('.inventory .item b').all_inner_texts())==len(rows)
+        see('Confirmed transcript')
+        nav('Overview')
+        shot('populated')
+        page.evaluate("window.dispatchEvent(new Event('offline'))")
+        see('Offline · Retry')
+        nav('Notes')
+        see('Offline · Retry')
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        see('Up to date')
         for width in [1380,375,320]:
             page.set_viewport_size({'width':width,'height':820})
             for section in 'Focus Tasks Calendar Projects Academics Research Career Finance Notes Documents Analytics Notifications Settings Integrations Overview'.split():
@@ -393,7 +486,7 @@ with sync_playwright() as pw:
         assert page.locator('#canvas').count()==0
         forced_access_error['status']=None
         print('Transient error preserves workspace; verified access denial locks private UI',flush=True)
-        page.goto('http://localhost/?callback=1#type=signup&access_token=sample&refresh_token=sample&expires_in=3600')
+        page.goto('http://localhost/#type=signup&access_token=sample&refresh_token=sample&expires_in=3600')
         see('Email verified')
         assert '#' not in page.url
         click('Continue to LifeOS')

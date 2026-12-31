@@ -1,5 +1,5 @@
 // Money is stored as canonical decimal text. Calculations stay in minor units.
-const currencies = ['BDT', 'USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD', 'SGD', 'JPY', 'KWD']
+import {currencies} from './preferences.js'
 const precision = currency => currency === 'JPY' ? 0 : currency === 'KWD' ? 3 : 2
 const normalize = text => String(text || '').trim().toLowerCase()
 
@@ -57,6 +57,20 @@ export function duplicate(rows, candidate) {
 }
 
 let month, selected, filterAccount
+export function locate(row){
+  if(row.currency)selected=row.currency
+  if(row.date)month=row.date.slice(0,7)
+  filterAccount=''
+}
+export function reveal(row){
+  if(!row.id)return
+  const node=document.querySelector('[data-finance="'+CSS.escape(row.id)+'"]')
+  if(!node)return
+  if(node.matches('details'))node.open=true
+  node.classList.add('located')
+  node.scrollIntoView({block:'center'})
+  node.querySelector('summary,button')?.focus({preventScroll:true})
+}
 export function render(ctx) {
   const { rows, settings, today, button, refresh, form, esc, save } = ctx
   month ||= today.slice(0, 7)
@@ -136,7 +150,7 @@ export function render(ctx) {
       try { await save({...r, voidedAt:new Date().toISOString()}) }
       catch (error) { ctx.toast(error.message) }
     }
-    return `<details class="panel"><summary style="cursor:pointer">
+    return `<details data-finance="${esc(r.id)}" class="panel"><summary style="cursor:pointer">
       <strong>${esc(r.title)}</strong> · ${esc(r.kind)} · ${r.voidedAt ? '<s>' : ''}${fmt(minor(r.amount,currency))}${r.voidedAt ? '</s> · Voided' : ''}
       <br><small class="muted">${esc(r.date)} · ${name(r.account)} ${r.destination ? '→ ' + name(r.destination) : '· ' + esc(r.category)}</small>
       </summary><p>${esc(r.notes || '')}</p>
@@ -148,7 +162,7 @@ export function render(ctx) {
     const used = (budget ? report.byCategory.get(normalize(row.category)) : report.balances.get(row.account)) || 0n
     const target = minor(row.amount,currency)
     const pct = used * 100n / target
-    return `<div><div class="row" style="flex-wrap:wrap">${button(row.title,() => editPlan(row.type,row))}
+    return `<div data-finance="${esc(row.id)}"><div class="row" style="flex-wrap:wrap">${button(row.title,() => editPlan(row.type,row))}
       <small>${budget ? esc(row.category) : name(row.account) + ' · ' + esc(row.date)}</small></div>
       <progress style="width:100%;accent-color:var(--accent)" aria-label="${esc(row.title)}" value="${pct < 0n ? 0 : pct > 100n ? 100 : pct}" max="100"></progress>
       <small>${fmt(used)} / ${fmt(target)} ${budget && used > target ? ' · Over budget' : ''}</small></div>`
@@ -171,7 +185,7 @@ export function render(ctx) {
     </details>` : ''}
     <div class="grid">
       <section class="panel stack"><strong>Accounts · month end</strong>
-        ${wallets.map(a=>`<div class="spread" style="flex-wrap:wrap">${button(a.title,()=>editAccount(a))}<strong>${fmt(report.balances.get(a.id)||0n)}</strong></div>`).join('') || '<span class="muted">Create an account to start recording transactions.</span>'}
+        ${wallets.map(a=>`<div data-finance="${esc(a.id)}" class="spread" style="flex-wrap:wrap">${button(a.title,()=>editAccount(a))}<strong>${fmt(report.balances.get(a.id)||0n)}</strong></div>`).join('') || '<span class="muted">Create an account to start recording transactions.</span>'}
         ${button('+ Account',()=>editAccount(),wallets.length ? '' : 'primary')}
       </section>
       <section class="panel stack"><strong>Budgets & savings</strong>
@@ -189,7 +203,7 @@ export function render(ctx) {
       ${ledger.map(entry).join('') || '<div class="empty">No matching entries for this month.</div>'}
       <section class="panel stack"><div class="spread"><strong>Recurring entries</strong>${button('+ Subscription',()=>editPlan('Subscription'))}</div>
       <small class="muted">Review and post each monthly subscription or recurring payment manually.</small>
-      ${subscriptions.map(s=>`<div class="row" style="flex-wrap:wrap">${button(s.title,()=>editPlan('Subscription',s))} ${fmt(minor(s.amount,currency))} ${posted(s,month) ? 'Posted' : button('Post ' + (s.kind || 'Expense').toLowerCase(),()=>post(s.kind || 'Expense',s))}</div>`).join('')}
+      ${subscriptions.map(s=>`<div data-finance="${esc(s.id)}" class="row" style="flex-wrap:wrap">${button(s.title,()=>editPlan('Subscription',s))} ${fmt(minor(s.amount,currency))} ${posted(s,month) ? 'Posted' : button('Post ' + (s.kind || 'Expense').toLowerCase(),()=>post(s.kind || 'Expense',s))}</div>`).join('')}
       </section>` : ''}
   </div>`
 }

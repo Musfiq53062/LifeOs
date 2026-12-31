@@ -1,7 +1,7 @@
 import {assertStructuredNote} from './structured-notes.js'
 import {encode} from './records.js'
 import {assertImportedRecord,assertImportReferences,referenceTypes,validDate,validTimestamp} from './validation.js'
-import {batch,fileHistory} from './store.js'
+import {batch,fileHistory,busy,changed} from './store.js'
 import {BACKUP_FORMAT,MAX_BACKUP_BYTES,MAX_ENCRYPTED_FILE_BYTES,encryptBackup,decryptBackup,inspectEncryptedBackup} from './backup-crypto.js'
 
 const links=Object.keys(referenceTypes)
@@ -86,6 +86,9 @@ async function collectBackup(ctx,stillOpen){
   if(bytes>MAX_BACKUP_BYTES)throw Error('Backup exceeds the 24 MiB restore limit.')
   records.push(record)
  }
+ // Document histories may be fetched over several requests. Reject a stale export.
+ if(ctx.latestRows&&(busy()||await changed()))throw Error('Workspace changed during export. Close other editing sessions and retry.')
+ if(!stillOpen())return null
  const snapshot={format:'lifeos-1',exportedAt:new Date().toISOString(),records}
  // A successful export should be restorable within the supported revision limits.
  restorePlan(snapshot,[])

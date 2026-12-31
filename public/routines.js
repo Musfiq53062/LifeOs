@@ -1,15 +1,16 @@
 import {agenda} from './planner.js'
 import {portfolioSummary} from './research-model.js'
 import {summarize,minor,money} from './finance.js'
-export const offset=(date,days)=>new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10)
+import {offset,completedOn} from './insights.js'
+export {offset}
 const terminal=['Rejected','Withdrawn','Accepted']
 export function reminders(ctx,deadlines){
  const {rows,today}=ctx
  const entries=deadlines.map(r=>({record:r,day:r.date,label:r.type}))
  for(const r of rows){
    if(r.type==='Application'&&!terminal.includes(r.status)){
-     if(r.interview&&r.interview>=today)entries.push({record:r,day:r.interview,label:'Interview'})
-     if(r.followup)entries.push({record:r,day:r.followup,label:'Follow-up'})
+     if(r.interview&&r.interview>=today&&!rows.some(e=>e.type==='Event'&&e.date===r.interview&&r.id&&e.applicationId===r.id))entries.push({record:r,day:r.interview,label:'Interview'})
+     if(r.followup&&!rows.some(t=>t.type==='Task'&&t.date===r.followup&&r.id&&t.applicationId===r.id))entries.push({record:r,day:r.followup,label:'Follow-up'})
    }
    if(r.type==='SavingsGoal'&&r.date)entries.push({record:r,day:r.date,label:'Savings goal'})
    if(r.type==='Subscription'&&!rows.some(x=>!x.voidedAt&&x.subscription===r.id&&x.date?.startsWith(today.slice(0,7))))
@@ -87,7 +88,7 @@ export function weeklyReview(ctx){
  const tasks=rows.filter(r=>r.type==='Task')
  const habits=tasks.filter(r=>r.category==='Habit')
  const dates=Array.from({length:7},(_,i)=>offset(today,i-6))
- const dayCounts=dates.map(d=>tasks.reduce((n,r)=>n+Number(r.completions?.includes(d)||false),0))
+ const dayCounts=dates.map(d=>tasks.reduce((n,r)=>n+Number(completedOn(r,d)),0))
  const groups=rows.filter(r=>r.type==='Project')
  const goals=tasks.filter(t=>t.category==='Goal')
  const reports=Array.from({length:3},(_,i)=>{
@@ -101,9 +102,9 @@ export function weeklyReview(ctx){
  const verified=portfolioSummary(rows)
  const pipeline=new Map([['Verified accepted papers',verified.acceptedCount],['Verified published papers',verified.publishedPaperCount],['Verified published datasets',verified.datasetCount]])
  return `<div class="grid">
- <section class="panel stack"><h2>Weekly review</h2><small>Recurring task occurrences completed on each due date</small>
+ <section class="panel stack"><h2>Weekly review</h2><small>Completed tasks by due date, including recurring tasks. Undated tasks are excluded.</small>
  <div class="weekplot">${dates.map((d,i)=>`<div><b>${dayCounts[i]}</b><div style="height:${4+65*dayCounts[i]/Math.max(1,...dayCounts)}px"></div><small>${d.slice(5)}</small></div>`).join('')}</div>
- ${habits.map(h=>`<div class="spread">${button(h.title,()=>ctx.edit('Task',h),'plain')}<span>${dates.filter(d=>h.completions?.includes(d)).length} days</span></div>`).join('')||'No habits tracked yet.'}
+ ${habits.map(h=>`<div class="spread">${button(h.title,()=>ctx.edit('Task',h),'plain')}<span>${dates.filter(d=>completedOn(h,d)).length} days</span></div>`).join('')||'No habits tracked yet.'}
  ${button('Plan next week',()=>ctx.edit('Task',{date:offset(today,7)}),'link')}</section>
  <section class="panel"><h2>Projects and goals</h2><small>${goals.filter(r=>r.status==='Done').length} of ${goals.length} goals complete</small>
  ${groups.map(p=>{const work=tasks.filter(t=>t.projectId===p.id);return `<div class="item"><div class="grow">${button(p.title,()=>ctx.edit('Project',p),'plain')}</div><small>${work.filter(t=>t.status==='Done').length}/${work.length} tasks · ${work.reduce((s,t)=>s+Number(t.minutes||0),0)} min</small></div>`}).join('')||'<p class="empty">No projects yet.</p>'}</section>

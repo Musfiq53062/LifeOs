@@ -1,9 +1,14 @@
 import {manage} from './access.js'
 import {isAdminMember,visitorView} from './visitor.js'
-let member, unlocked=false,updates, rechecking=false,refreshDue=false,locked=false
+let member, unlocked=false,updates, rechecking=false,refreshDue=false,locked=false,forceQueued=false
+import {safePreferences} from './preferences.js'
+let syncMessage='', syncWarning=false
+const currentSync=()=>navigator.onLine===false?'Offline · Retry':syncMessage||'Up to date'
 const editable=()=>!document.querySelector('dialog[open], #canvas input:focus, #canvas textarea:focus, #canvas select:focus')&&!db.busy()
 const broadcast=kind=>updates?.postMessage({kind})
 const syncState=(label,warning=false)=>{
+ syncMessage=label
+ syncWarning=warning
  const element=document.getElementById('sync-state')
  if(element){element.textContent=label;element.classList.toggle('danger',warning)}
 }
@@ -19,7 +24,9 @@ function lockPrivate(){
  location.reload()
 }
 async function recheck(force=false){
- if(!unlocked||rechecking||document.hidden)return
+ if(!unlocked||document.hidden)return
+ if(rechecking){if(force)forceQueued=true;return}
+ if(force)syncState('Refreshing…')
  rechecking=true
  try{
   const current=await db.membership()
@@ -31,7 +38,7 @@ async function recheck(force=false){
     if(!editable()){refreshDue=true;syncState('Updates pending');return}
     const rows=await db.list(editable)
     if(!unlocked)return
-    if(!rows){refreshDue=true;return}
+    if(!rows){refreshDue=true;syncState('Updates pending');return}
     refreshDue=false
     ctx.rows=rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))
     refresh()
@@ -42,7 +49,10 @@ async function recheck(force=false){
   if(error instanceof db.WorkspaceAccessError&&error.current)lockPrivate()
   else if(unlocked)syncState('Sync paused · Retry',true)
  }
- finally{rechecking=false}
+ finally{
+   rechecking=false
+   if(forceQueued){forceQueued=false;queueMicrotask(()=>recheck(true))}
+ }
 }
 function completionNotes(values){
  const notes=[]
@@ -105,7 +115,7 @@ import {encode} from './records.js'
 import * as library from './knowledge.js'
 import * as finance from './finance.js'
 import {overview,preferences,openDeadline} from './home.js'
-import {dailyAlert} from './routines.js'
+import {dailyAlert,reminders} from './routines.js'
 import {focusPanel} from './focus.js'
 import {assertWorkspaceInput} from './input-validation.js'
 
@@ -130,7 +140,6 @@ function icon(d){
  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>`
 }
 const pages=['Overview','Focus',...Object.keys(icons).filter(p=>!['Overview','Focus'].includes(p))]
-const defaults={name:'',timezone:'Asia/Dhaka',currency:'BDT',theme:'Dark'}
 const ctx={page:'Overview',rows:[],edit,save,saveMany,commitMixed,remove,go,toast,esc,button,action,refresh,latestRows,loadVersion:db.fileVersion,loadVersionIndex:db.fileVersionIndex,form:(...args)=>editor(ctx,...args)}
 async function latestRows(){
  if(!unlocked)throw Error('Administrator session closed.')
@@ -151,7 +160,9 @@ function edit(type,row={}){
  }
  if(['Document','Note'].includes(type))return library.editKnowledge(ctx,type,row)
  if(study.studyPages[type])return study.editStudy(ctx,type,row)
+ finance.locate(row)
  go('Finance')
+ finance.reveal(row)
 }
 async function save(row){
  if(!unlocked)throw Error('Administrator session closed.')
@@ -187,14 +198,20 @@ async function remove(row){
 }
 function go(page){
  if(!pages.includes(page))return
+ if(ctx.page==='Overview'&&page==='Calendar')plan.calendarDay(ctx.planDate||ctx.today)
+ if(page==='Overview')ctx.planDate=null
  ctx.page=page
  if(location.hash!=='#'+page)history.pushState(null,'','#'+page)
  refresh()
  window.scrollTo(0,0)
 }
-const create=['Task','Event','Project','Note','Document','Course','Paper','Application'].map(t=>['New '+t.toLowerCase(),()=>edit(t)])
+function createRecord(type){
+ const plan=ctx.page==='Overview'&&['Task','Event'].includes(type)
+ edit(type,plan?{date:ctx.planDate||ctx.today}:{})
+}
+const create=['Task','Event','Project','Note','Document','Course','Assessment','Paper','Dataset','Experiment','Application','ProfileItem'].map(t=>['New '+(t==='ProfileItem'?'profile item':t.toLowerCase()),()=>createRecord(t)])
 function search(){
- palette([['Ask LifeOS',()=>assistant(ctx)],...create,...pages.map(p=>['Go to '+p,()=>go(p)]),...ctx.rows.filter(r=>r.type!=='Preferences').map(r=>[r.type+' · '+r.title,()=>edit(r.type,r),[r.notes,r.tags,r.doi,r.authors,r.category,r.date].join(' ')])])
+ palette([['Ask LifeOS',()=>assistant(ctx)],...create,...pages.map(p=>['Go to '+p,()=>go(p)]),...ctx.rows.filter(r=>r.type!=='Preferences').map(r=>[r.type+' · '+r.title,()=>edit(r.type,r),[r.notes,r.tags,r.doi,r.authors,r.category,r.date,r.venue,r.organization,r.status,r.year,r.interview,r.followup,r.folder,r.filename,r.url,r.version,r.license,r.abstract,r.team,r.kind,r.amount,r.currency,r.method,r.hypothesis,r.results].join(' ')])])
 }
 function content(page){
  if(page==='Focus')return execution.executionPanel(ctx)+focusPanel(ctx)
@@ -211,8 +228,10 @@ function content(page){
 }
 function refresh(){
  reset()
- const settings=ctx.settings={...defaults,...ctx.rows.find(r=>r.type==='Preferences')}
+ ctx.member=member
+ const settings=ctx.settings=safePreferences(ctx.rows.find(r=>r.type==='Preferences'))
  ctx.today=new Date().toLocaleDateString('sv-SE',{timeZone:settings.timezone})
+ if(ctx.planDate&&(ctx.planDate<ctx.today||Date.parse(ctx.planDate)-Date.parse(ctx.today)>6*86400000))ctx.planDate=null
  document.documentElement.classList.toggle('light',settings.theme==='Light'||(settings.theme==='System'&&matchMedia('(prefers-color-scheme: light)').matches))
  const {page}=ctx
  document.title=page+' · LifeOS'
@@ -224,24 +243,41 @@ function refresh(){
    else document.querySelector('[aria-label="Menu"]')?.focus()
  }
  const nav=pages.map(p=>(['Academics','Notes','Analytics'].includes(p)?`<div class="overline">${p==='Academics'?'Areas':p==='Notes'?'Library':'Workspace'}</div>`:'')+action(icon(icons[p])+p,()=>go(p),'nav '+(page===p?'active':''))).join('')
- const title=page==='Overview'?'Today'+(settings.name?', '+esc(settings.name):''):page
+ const title=page==='Overview'?(ctx.planDate&&ctx.planDate!==ctx.today?'Week ahead':'Today')+(settings.name?', '+esc(settings.name):''):page
+ const due=reminders(ctx,ctx.rows.filter(openDeadline)).filter(i=>i.day<=ctx.today&&!settings.options.read.includes(i.key)).length
+ const role='Admin'
+ const initials=(settings.name||member?.email?.split('@')[0]||role).trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]||'').join('').toUpperCase()
+ const profile=action('<span class="avatar">'+esc(initials)+'</span><span class="identity-text">'+esc(settings.name||'My account')+'<small>'+role+' · Verified</small></span>',()=>go('Settings'),'profile-link','Account settings')
+ const users=member?.is_admin?action(icon('M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M17 4q6 4 0 7 M18 15q4 1 4 6')+'Users',manage,'nav'):''
+ const ask=action(icon('M10 3l2.4 6.6L19 12l-6.6 2.4L10 21l-2.4-6.6L1 12l6.6-2.4z M19 2v6 M16 5h6')+'Ask LifeOS',()=>assistant(ctx),'nav ask-life')
  document.querySelector('#app').innerHTML=`<aside id="rail"><div class="brand row">${icon('M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M3 16Q15 18 16 3 M8 21Q9 9 21 8')}LifeOS</div>
- <nav aria-label="Workspace">${member?.is_admin?button('Users',manage,'nav accent'):''}${nav}</nav><div class="grow"></div><button type="button" class="nav" title="Refresh workspace" id="sync-state">Up to date</button>${button('Ask LifeOS',()=>assistant(ctx),'nav')}</aside>
+ <nav aria-label="Workspace">${nav}${users}</nav><div class="grow"></div>${ask}<div class="account-block">${profile}<button type="button" class="nav${syncWarning||!navigator.onLine?' danger':''}" title="Refresh workspace" id="sync-state" aria-live="polite">${esc(currentSync())}</button></div></aside>
  <div class="scrim"></div><main><header id="bar" class="row">
- ${action(icon('M3 5h18 M3 12h18 M3 19h18'),toggle,'mobile plain','Menu')}
+ ${action(icon('M3 5h18 M3 12h18 M3 19h18'),toggle,'mobile plain','Menu',{'aria-controls':'rail','aria-expanded':false})}
  ${action(icon('M10 3a7 7 0 1 0 .1 0 M15 15l6 6')+'<span class="desktop">Search workspace</span><kbd class="desktop">Ctrl K</kbd>',search,'plain muted','Search workspace')}
- <span class="grow"></span>${button(db.cloud?'Sign out':'Sign in',db.account,'plain')}${action(icon(icons.Notifications),()=>go('Notifications'),'plain','Reminders')}
+ <span class="grow"></span>${button(db.cloud?'Sign out':'Sign in',db.account,'plain')}${action(icon(icons.Notifications)+(due?'<b class="counter">'+(due>99?'99+':due)+'</b>':''),()=>go('Notifications'),'plain bell','Reminders', {title:due+' due reminders'})}
  ${button('＋ New',()=>palette(create),'primary')}</header>
  <div class="stack" id="canvas"><div class="spread"><h1>${title}</h1><span class="muted">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:settings.timezone})}</span></div>${content(page)}</div></main>`
+ study.bindFilters(ctx)
  document.querySelector('.scrim').onclick=toggle
  document.getElementById('sync-state').onclick=()=>recheck(true)
  document.querySelector('nav .active')?.setAttribute('aria-current','page')
 }
 document.addEventListener('keydown',e=>{
  if(!unlocked||document.querySelector('dialog[open]'))return
+ if(e.key==='Enter'&&!e.isComposing&&e.target.id==='task-search'){
+   e.preventDefault()
+   document.querySelector('.task-submit')?.click()
+   document.getElementById('task-search')?.focus()
+   return
+ }
  if(e.key==='Escape'&&document.querySelector('#rail.open'))document.querySelector('.scrim').click()
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search()}
- if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==='n'&&!e.target.closest('input,textarea,select')){e.preventDefault();edit('Task')}
+ if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing&&e.key==='n'&&!e.target.closest('input,textarea,select')){e.preventDefault();createRecord('Task')}
+})
+// An email link can navigate only the fragment in an already-open tab.
+window.addEventListener('hashchange',e=>{
+ if(db.hasAuthCallback()){e.stopImmediatePropagation();location.reload()}
 })
 async function boot(){
  if(await db.handleAuthRedirect())return
@@ -288,9 +324,14 @@ async function boot(){
  if(ctx.settings.options?.alerts)recheck()
  document.addEventListener('visibilitychange',()=>recheck())
  document.addEventListener('close',()=>{if(refreshDue)recheck()},true)
+ document.addEventListener('focusout',e=>{
+   if(refreshDue&&e.target.matches('#canvas input,#canvas textarea,#canvas select'))
+     setTimeout(()=>{if(refreshDue&&editable())recheck()},100)
+ })
  window.addEventListener('online',()=>recheck(true))
  window.addEventListener('offline',()=>syncState('Offline · Retry',true))
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+ matchMedia('(max-width:980px)').addEventListener('change',()=>{if(ctx.page==='Overview')refresh()})
  matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if(ctx.settings.theme==='System')refresh()})
 }
 try{await boot()}catch(error){

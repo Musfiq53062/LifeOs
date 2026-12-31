@@ -1,6 +1,6 @@
 # LifeOs
 
-[Open LifeOS](https://lifeos-musfiq53062.vercel.app) · [Design notes](docs/design.md) · [Feature coverage](FEATURE_REGISTRY.md) · [Verification and limits](BUGS.md)
+[Open LifeOS](https://lifeos-musfiq53062.vercel.app) · [Product review and guide](docs/REVIEW.md) · [Design notes](docs/design.md) · [Feature coverage](FEATURE_REGISTRY.md) · [Verification and limits](BUGS.md)
 
 LifeOS brings daily planning, research, academic records, career documents and finances into a private web workspace. It works in desktop and mobile browsers.
 
@@ -13,6 +13,8 @@ The administrator uses **Admin sign in** with the existing verified owner accoun
 The private Supabase project additionally enforces administrator-only row-level access and guards record writes and imports in the database. Existing non-admin accounts and their data are preserved but cannot read, create, edit, or delete private workspace records. These controls are not merely UI hiding.
 
 ## Working in LifeOS
+
+Select a day on **Overview** to see the agenda and prepare a task for that day. **Settings** shows the signed-in account and links to **Analytics → Workspace records** for a live breakdown. Research, Academics and Career have filters that stay separate as you move between lists.
 
 Use **N** to capture a task and **Ctrl/Cmd + K** to search records or commands. In Settings you can reorder widgets, choose a theme, configure reminders and change the workspace time zone or currency. A subscription requires review before each monthly posting. Voids retain the original entry.
 

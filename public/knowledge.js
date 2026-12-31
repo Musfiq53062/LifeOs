@@ -162,12 +162,14 @@ export function editKnowledge(ctx, type, row={}) {
         const record = {...current,type,title,date:today,linkedIds:values.getAll('linked')}
         for (const key of ['notes','folder','tags','projectId']) record[key] = values.get(key)
         status.textContent = 'Saving…'
+        const file=note?null:fields.upload.files[0]
         if (!note) {
-          const file = fields.upload.files[0]
-          if (!file && !versions.length) throw Error('Choose a document to upload.')
+          if (!file && !versions.length&&!current.id) throw Error('Choose a document to upload.')
           if (file) record.attachment = await readVersion(file,today)
         }
         current = await ctx.save(record)
+        // A metadata change during upload must not create another file version.
+        if(file&&fields.upload.files[0]===file){fields.upload.value='';fields.upload.required=false}
         dirty = revision !== snapshot
         status.textContent = 'Saved'
       }

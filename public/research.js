@@ -1,4 +1,4 @@
-import {bibtex,readBib,editStudy} from './study.js'
+import {bibtex,readBib,editStudy,filters} from './study.js'
 import {researchSchemas,makeResearchNote,parseResearchNote,portfolioSummary,isResearchNote} from './research-model.js'
 import {safeURL} from './validation.js'
 
@@ -165,7 +165,7 @@ function editMetadata(ctx,kind,row=null,initialRecord=null){
 function baseCard(ctx,row,verified){
  const {esc,button}=ctx
  const meta=[row.authors,row.venue,row.year,row.doi,row.version,row.license,row.date,row.status].filter(Boolean)
- return `<article class="item" style="align-items:start;overflow-wrap:anywhere"><div class="grow" style="min-width:0"><h3>${esc(row.title)}</h3><p class="muted">${esc(meta.join(' · '))}</p>${row.type==='Experiment'&&row.hypothesis?`<p>${esc(row.hypothesis)}</p>`:''}${row.type==='Experiment'&&row.results?`<details><summary>Recorded results (not independently verified)</summary><p>${esc(row.results)}</p></details>`:''}${row.notes?`<details><summary>${row.type==='Dataset'?'Provenance and notes':'Notes'}</summary><p style="white-space:pre-wrap">${esc(row.notes)}</p></details>`:''}${sourceLink(row.url,esc)} ${projectLink(ctx,row.projectId)} ${row.datasetId?links(ctx,[row.datasetId]):''}</div>
+ return `<article class="item" data-study-row="${esc(row.id)}" style="align-items:start;overflow-wrap:anywhere"><div class="grow" style="min-width:0"><h3>${esc(row.title)}</h3><p class="muted">${esc(meta.join(' · '))}</p>${row.type==='Experiment'&&row.hypothesis?`<p>${esc(row.hypothesis)}</p>`:''}${row.type==='Experiment'&&row.results?`<details><summary>Recorded results (not independently verified)</summary><p>${esc(row.results)}</p></details>`:''}${row.notes?`<details><summary>${row.type==='Dataset'?'Provenance and notes':'Notes'}</summary><p style="white-space:pre-wrap">${esc(row.notes)}</p></details>`:''}${sourceLink(row.url,esc)} ${projectLink(ctx,row.projectId)} ${row.datasetId?links(ctx,[row.datasetId]):''}</div>
  <div class="row">${['Paper','Dataset'].includes(row.type)?`<span class="pill">${verified?'Confirmed inventory':'Working / unverified'}</span>${button('Register evidence',()=>editMetadata(ctx,'Evidence',null,row))}`:''}${row.type==='Paper'?button('BibTeX',()=>bibDownload([row])):''}${button('Edit',()=>ctx.edit(row.type,row))}</div></article>`
 }
 function noteCard(ctx,{row,data,valid=true}){
@@ -221,7 +221,7 @@ export function render(ctx){
   const records=rows.filter(r=>r.type===def.base),verifiedIds=new Set([...summary.papers,...summary.datasets].map(e=>e.record.id))
   actions.push(button('Add '+def.base.toLowerCase(),()=>ctx.edit(def.base),'primary'))
   if(def.base==='Paper'){actions.push(button('Import BibTeX',()=>importedBib(ctx)));if(records.length)actions.push(button('Export all paper references',()=>bibDownload(records)))}
-  chunks.push(section(def.base+' records',records.map(r=>baseCard(ctx,r,verifiedIds.has(r.id))).join('')||empty('No '+def.base.toLowerCase()+' records yet.',esc),esc))
+  chunks.push(section(def.base+' records',filters(ctx,records,active)+(records.map(r=>baseCard(ctx,r,verifiedIds.has(r.id))).join('')||empty('No '+def.base.toLowerCase()+' records yet.',esc)),esc))
  }
  if(def.kind){
   actions.push(button('New '+def.kind.toLowerCase(),()=>editMetadata(ctx,def.kind),def.base?'':'primary'))

@@ -30,7 +30,9 @@ export function conflicts(events) {
   return ids
 }
 
-function taskError(rows, row) {
+export function taskError(rows, row) {
+  if (row.repeat && row.repeat !== 'Never' && row.completions?.includes(row.date))
+    return 'This occurrence is already complete. Choose a new due date.'
   if (row.repeat && row.repeat !== 'Never' && !row.date) return 'Choose a due date for a repeating task.'
   // Traverse both edges so a subtask cannot depend indirectly on itself.
   const visited = new Set()
@@ -48,9 +50,16 @@ function taskError(rows, row) {
   }
 }
 
+function nextDate(task) {
+  const used=new Set(task.completions || [])
+  let date=task.date
+  do {date=shift(date,task.repeat==='Weekly'?7:1)} while (used.has(date))
+  return date
+}
+
 async function saveTask(ctx, task) {
   if (task.status === 'Done' && ['Daily', 'Weekly'].includes(task.repeat)) {
-    const date = shift(task.date, task.repeat === 'Weekly' ? 7 : 1)
+    const date = nextDate(task)
     await ctx.save({ ...task, date, status: 'To do', completions: [...(task.completions || []), task.date] })
     ctx.toast('Completed · next due ' + date)
   } else {
@@ -108,6 +117,17 @@ export function editPlan(ctx, type, row = {}) {
 
 let taskView = 'List', filter = 'All', sort = 'Due date', query = ''
 let calendarView = 'Month', cursor = ''
+export function calendarDay(date){cursor=date}
+export function careerDates(rows,date){
+  const items=[]
+  for (const r of rows.filter(r=>r.type==='Application')){
+    if(r.interview===date&&!rows.some(t=>t.type==='Event'&&r.id&&t.applicationId===r.id&&t.date===date))
+      items.push({record:r,label:'Interview'})
+    if(r.followup===date&&!rows.some(t=>t.type==='Task'&&r.id&&t.applicationId===r.id&&t.date===date))
+      items.push({record:r,label:'Follow-up'})
+  }
+  return items
+}
 const wrap = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px'
 const empty = text => '<div class="empty">' + text + '</div>'
 function choices(ctx, values, current, set) {
@@ -149,7 +169,7 @@ function tasks(ctx) {
     ${choices(ctx,['List','Board','Focus'],taskView,v=>taskView=v)}
     ${button('+ New task',()=>edit('Task',{date:today}),'primary')}</div>
     <div style="${wrap}"><input id="task-search" type="search" style="width:min(220px,100%)" value="${esc(query)}" placeholder="Title, notes or tags" aria-label="Search tasks">
-    ${button('Search',search)}${filtered.length?button('Bulk edit',()=>bulkDialog(ctx,filtered)):''}${query ? button('Clear',()=>{query='';refresh()}) : ''}
+    ${button('Search',search,'task-submit')}${filtered.length?button('Bulk edit',()=>bulkDialog(ctx,filtered)):''}${query ? button('Clear',()=>{query='';refresh()}) : ''}
     ${button('Sort · ' + sort,()=>{sort=({'Due date':'Priority',Priority:'Title',Title:'Due date'})[sort];refresh()})}</div>
     ${choices(ctx,['All',...statuses,'High'],filter,v=>filter=v)}
     ${taskView === 'Focus' ? '<span class="muted">Open tasks due by today or marked high priority</span>' : ''}
@@ -200,9 +220,11 @@ function calendar(ctx) {
   }
   const dates = Array.from({length:span},(_,i)=>shift(start,i))
   const cells = dates.map(date=>{
-    const count = deadlines(date).length + agenda(rows,date).length + rows.filter(r=>r.type==='Application' && [r.interview,r.followup].includes(date)).length
-    return `<div style="opacity:${date.slice(0,7)===first.slice(0,7)?1:0.65}" title="${date} · ${count} scheduled">
-      ${button(String(Number(date.slice(-2))) + (count?'·':''),()=>jump(date),cursor===date?'plain active':'plain')}</div>`
+    const count = deadlines(date).length + agenda(rows,date).length + careerDates(rows,date).length
+    const text=String(Number(date.slice(-2))) + (count?'·':'')
+    const label=dateLabel(date)+' · '+count+' scheduled'
+    const cell=ctx.action?ctx.action(text,()=>jump(date),'plain'+(cursor===date?' active':''),label,{'aria-pressed':cursor===date}):button(text,()=>jump(date))
+    return `<div class="${date===today?'calendar-today':''}" style="opacity:${date.slice(0,7)===first.slice(0,7)?1:0.72}" title="${date} · ${count} scheduled">${cell}</div>`
   })
   function day(date) {
     const events = agenda(rows,date)
@@ -211,10 +233,8 @@ function calendar(ctx) {
       <span>${esc(r.time)} – ${esc(r.end)}</span>${button(r.title,()=>edit('Event',r))}
       ${overlap.has(r.id)?'<span class="danger">Overlap</span>':''}
       ${r.repeat && r.repeat!=='Never'?'<span class="pill">'+esc(r.repeat)+' series</span>':''}</div>`)
-    for (const r of rows.filter(r => r.type === 'Application')) {
-      for (const [key,title] of [['interview','Interview'],['followup','Follow-up']]) {
-        if (r[key] === date) items.push(`<div class="item">${title} ${button(r.title,()=>edit('Application',r))}</div>`)
-      }
+    for (const {record,label} of careerDates(rows,date)) {
+      items.push(`<div class="item">${label} ${button(record.title,()=>edit('Application',record))}</div>`)
     }
     for (const r of deadlines(date)) {
       items.push(`<div class="item" style="flex-wrap:wrap"><span class="muted">${esc(r.type)}</span>${button(r.title,()=>edit(r.type,r))}</div>`)
@@ -242,13 +262,17 @@ export function bulkChanges(rows,ids,mode,value) {
  if(!chosen.length)throw Error('Choose at least one task.')
  return chosen.map(r=>{
    if(mode==='priority'&&priorities.includes(value))return {...r,priority:value}
-   if(mode==='date'&&/^\d{4}-\d{2}-\d{2}$/.test(value))return {...r,date:value}
+   if(mode==='date'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&iso(new Date(value))===value){
+     const error=taskError(rows,{...r,date:value})
+     if(error)throw Error(r.title+' · '+error)
+     return {...r,date:value}
+   }
    if(mode!=='status'||!statuses.includes(value))throw Error('Choose a valid value.')
    const changed={...r,status:value}
    const error=taskError(rows,changed)
    if(error)throw Error(r.title+' · '+error)
    if(value==='Done'&&['Daily','Weekly'].includes(r.repeat))
-     return {...changed,status:'To do',date:shift(r.date,r.repeat==='Daily'?1:7),completions:[...(r.completions||[]),r.date]}
+     return {...changed,status:'To do',date:nextDate(r),completions:[...(r.completions||[]),r.date]}
    return changed
  })
 }
